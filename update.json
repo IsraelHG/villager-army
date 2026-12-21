@@ -1,0 +1,10 @@
+{
+  "homepage": "https://github.com/IsraelHG/villager-army/releases",
+  "promos": {
+    "1.20.1-latest": "1.0.0",
+    "1.20.1-recommended": "1.0.0"
+  },
+  "1.20.1": {
+    "1.0.0": "First release: soldiers for hire in villages, a command wheel, Army ranks from Private to Colonel with promotion boards, groups, formations, gear and supply sharing by rank, and over 2,200 lines of dialogue."
+  }
+}

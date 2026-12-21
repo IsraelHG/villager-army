@@ -1,0 +1,11 @@
+{
+  "weight": 10,
+  "cost": 4,
+  "health_bonus": 0,
+  "equipment": {
+    "mainhand": "minecraft:wooden_sword"
+  },
+  "backpack": [
+    { "item": "minecraft:bread", "count": 4 }
+  ]
+}

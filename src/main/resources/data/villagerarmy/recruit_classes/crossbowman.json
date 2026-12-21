@@ -1,0 +1,12 @@
+{
+  "weight": 5,
+  "cost": 7,
+  "health_bonus": 0,
+  "equipment": {
+    "mainhand": "minecraft:crossbow"
+  },
+  "backpack": [
+    { "item": "minecraft:arrow", "count": 24 },
+    { "item": "minecraft:bread", "count": 4 }
+  ]
+}

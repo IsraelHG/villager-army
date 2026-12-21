@@ -1,0 +1,12 @@
+{
+  "weight": 7,
+  "cost": 5,
+  "health_bonus": 0,
+  "equipment": {
+    "mainhand": "minecraft:bow"
+  },
+  "backpack": [
+    { "item": "minecraft:arrow", "count": 32 },
+    { "item": "minecraft:bread", "count": 4 }
+  ]
+}
