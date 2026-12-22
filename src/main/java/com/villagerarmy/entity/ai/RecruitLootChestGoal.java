@@ -4,26 +4,22 @@ import com.villagerarmy.entity.RecruitChatter;
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.WeaponCare;
 import com.villagerarmy.entity.order.MovementMode;
+import com.villagerarmy.supply.DepotData;
+import com.villagerarmy.supply.Lids;
 import com.villagerarmy.world.PlacedBlocks;
 import com.villagerarmy.world.Structures;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.BarrelBlock;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
@@ -105,7 +101,7 @@ public class RecruitLootChestGoal extends Goal {
 
     /** Only chests out in the world: not yours, and part of a structure or never opened. */
     public static boolean mayLoot(ServerLevel level, BlockPos pos, RandomizableContainerBlockEntity container) {
-        if (PlacedBlocks.get(level).isPlaced(pos)) return false;
+        if (PlacedBlocks.get(level).isPlaced(pos) || DepotData.get(level).at(level, pos) != null) return false;
         boolean unopened = container.saveWithoutMetadata().contains("LootTable");
         return unopened || Structures.insideStructure(level, pos);
     }
@@ -205,19 +201,6 @@ public class RecruitLootChestGoal extends Goal {
     }
 
     private void setOpen(boolean open) {
-        if (!(recruit.level() instanceof ServerLevel level)) return;
-        BlockState state = level.getBlockState(chest);
-        SoundEvent sound;
-        if (state.getBlock() instanceof ChestBlock) {
-            level.blockEvent(chest, state.getBlock(), 1, open ? 1 : 0);
-            sound = open ? SoundEvents.CHEST_OPEN : SoundEvents.CHEST_CLOSE;
-        } else if (state.getBlock() instanceof BarrelBlock && state.hasProperty(BarrelBlock.OPEN)) {
-            level.setBlock(chest, state.setValue(BarrelBlock.OPEN, open), 3);
-            sound = open ? SoundEvents.BARREL_OPEN : SoundEvents.BARREL_CLOSE;
-        } else {
-            return;
-        }
-        Vec3 c = Vec3.atCenterOf(chest);
-        level.playSound(null, c.x, c.y, c.z, sound, SoundSource.BLOCKS, 0.5F, 0.9F + level.random.nextFloat() * 0.1F);
+        if (recruit.level() instanceof ServerLevel level) Lids.setOpen(level, chest, open);
     }
 }

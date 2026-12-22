@@ -138,7 +138,7 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
             case FOLLOW -> OrderType.HOLD;
             case HOLD -> OrderType.PATROL;
             case PATROL -> OrderType.WANDER;
-            case WANDER, PROTECT, ROUTE -> OrderType.FOLLOW;
+            case WANDER, PROTECT, ROUTE, SUPPLY -> OrderType.FOLLOW;
         });
     }
 

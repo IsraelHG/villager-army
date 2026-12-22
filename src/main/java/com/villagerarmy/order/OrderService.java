@@ -13,11 +13,13 @@ import com.villagerarmy.entity.order.MovementMode;
 import com.villagerarmy.entity.order.Stance;
 import com.villagerarmy.item.PatrolOrdersItem;
 import com.villagerarmy.patrol.PatrolRoute;
+import com.villagerarmy.supply.DepotData;
+import com.villagerarmy.supply.DepotService;
+import com.villagerarmy.supply.DepotType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
@@ -76,6 +78,7 @@ public final class OrderService {
      * me range of the commander.
      */
     public static Component executeForUnit(ServerPlayer player, OrderType order, RecruitEntity leader) {
+        if (DepotService.handles(order)) return DepotService.execute(player, order);
         if (!leader.isOwnedBy(player) || !leader.isAlive()) return Component.translatable("order.villagerarmy.result.none_in_range");
         double reach = Math.max(Config.COMMAND_RADIUS.get(), Config.FOLLOW_RADIUS.get());
         List<RecruitEntity> unit = ChainOfCommand.subtree(leader).stream()
@@ -149,6 +152,7 @@ public final class OrderService {
 
     /** Gives an order to specific recruits, which the caller has checked belong to the player. */
     public static Component execute(ServerPlayer player, OrderType order, List<RecruitEntity> recruits) {
+        if (DepotService.handles(order)) return DepotService.execute(player, order);
         if (recruits.isEmpty()) {
             return Component.translatable("order.villagerarmy.result.none_in_range");
         }
@@ -225,14 +229,16 @@ public final class OrderService {
                 if (!holding.isEmpty()) arrange(player, holding, centroid(holding));
             }
 
-            case UPKEEP -> {
-                BlockPos target = lookedAtBlockRaw(player);
-                if (target == null || !(player.level().getBlockEntity(target) instanceof Container)) {
-                    return Component.translatable("order.villagerarmy.result.no_container");
+            case SUPPLY_DUTY -> {
+                recruits.forEach(r -> {
+                    r.setMode(MovementMode.SUPPLY);
+                    r.getChatter().event(RecruitChatter.Topic.SUPPLY_START);
+                });
+                DepotData depots = DepotData.get(player.serverLevel());
+                if (depots.of(player.getUUID(), DepotType.UPKEEP).size() < 2 && depots.of(player.getUUID(), DepotType.ARMORY).size() < 2) {
+                    return Component.translatable("order.villagerarmy.result.depot.too_few");
                 }
-                recruits.forEach(r -> r.getOrders().setUpkeepPos(target));
             }
-            case CLEAR_UPKEEP -> recruits.forEach(r -> r.getOrders().setUpkeepPos(null));
             case REST -> {
                 BlockPos target = lookedAtBlock(player);
                 if (target == null) return Component.translatable("order.villagerarmy.result.no_block");

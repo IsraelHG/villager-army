@@ -80,6 +80,15 @@ public final class PromotionBoard {
 
     /** One sitting of the board for one army. */
     public static void review(MinecraftServer server, UUID owner) {
+        review(server, owner, true);
+    }
+
+    /**
+     * Reviews one army.
+     *
+     * @param askFirst whether promotions that need the commander's approval wait for it
+     */
+    public static void review(MinecraftServer server, UUID owner, boolean askFirst) {
         List<RecruitEntity> soldiers = soldiersOf(server, owner);
         if (soldiers.isEmpty()) return;
         ArmyData army = ArmyData.get(server);
@@ -97,7 +106,7 @@ public final class PromotionBoard {
             if (changed.contains(candidate.getUUID())) continue;
             Rank next = targetOf(candidate, army, now, 1.0F);
             Hold hold = check(candidate, army, now, 1.0F);
-            if (next != null && PromotionRequirements.needsApproval(next)) {
+            if (askFirst && next != null && PromotionRequirements.needsApproval(next)) {
                 if (hold == Hold.NONE) announceReady(candidate, next);
             } else if (hold == Hold.NONE) {
                 promote(candidate, next, null);

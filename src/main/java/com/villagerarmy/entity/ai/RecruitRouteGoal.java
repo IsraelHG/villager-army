@@ -27,9 +27,11 @@ import java.util.EnumSet;
  */
 public class RecruitRouteGoal extends Goal {
     /** Pace on a route, as a player's: walking, and sprinting with the run flag on. */
-    static final double WALK = 1.0D;
+    static final double WALK = MovementHelper.WALK;
+    /** A sprinting player's pace. */
+    static final double RUN = MovementHelper.RUN;
     /** A sneaking player's pace. */
-    static final double SNEAK = 0.3D;
+    static final double SNEAK = MovementHelper.modifierFor(1.3D);
     /** How close counts as reaching a point. */
     private static final double REACH = 0.7D;
     /** Plain points further ahead than this are never skipped over in one go. */
@@ -143,7 +145,7 @@ public class RecruitRouteGoal extends Goal {
         boolean run = (gait & RoutePoint.RUN) != 0 && !sneak;
         recruit.setCrouching(sneak);
         recruit.setRunning(run);
-        double speed = sneak ? SNEAK : WALK;
+        double speed = sneak ? SNEAK : run ? RUN : WALK;
 
         Vec3 at = point.position();
         double distance = horizontalDistance(at);

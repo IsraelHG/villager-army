@@ -78,7 +78,8 @@ public class RecruitHoldPositionGoal extends Goal {
     @Override
     public void tick() {
         if (--repathTimer > 0) return;
-        repathTimer = 20;
+        // A route can only be planned from the ground: in the air (just jumped or landed) it tries again soon.
+        repathTimer = recruit.onGround() ? 10 : 3;
         Vec3 post = post();
         if (post == null) return;
         double distance = Math.sqrt(recruit.position().distanceToSqr(post));
@@ -92,7 +93,7 @@ public class RecruitHoldPositionGoal extends Goal {
             recruit.getNavigation().stop();
             return;
         }
-        double speed = MovementHelper.paceFor(recruit, distance);
+        double speed = MovementHelper.marchPace(recruit, distance);
         // Near the post, head straight for it; the random step towards it is only for long trips.
         if (distance <= SETTLE_DISTANCE) {
             recruit.setTravelGoal(post);

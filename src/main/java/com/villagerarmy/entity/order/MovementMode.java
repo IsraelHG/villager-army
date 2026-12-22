@@ -15,7 +15,9 @@ public enum MovementMode {
     /** Walks a loop around a point, stopping now and then to keep watch. */
     PATROL,
     /** Walks a patrol route from Patrol Orders: recorded or marked out by its commander. */
-    ROUTE;
+    ROUTE,
+    /** Keeps upkeep chests and armories stocked, working from where it was posted. */
+    SUPPLY;
 
     /** The mode with this id, or Follow if the id is unknown. */
     public static MovementMode byId(int id) {

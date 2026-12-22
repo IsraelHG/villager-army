@@ -331,7 +331,7 @@ public class RecruitMenu extends AbstractContainerMenu {
 
         @Override
         public boolean isActive() {
-            return recruit == null || recruit.usesQuiver() || hasItem();
+            return hasItem() || Quivers.exist() && (recruit == null || recruit.usesQuiver());
         }
 
         @Override

@@ -64,6 +64,13 @@ public final class Config {
     public static final ForgeConfigSpec.BooleanValue ORDER_RELAY;
     public static final ForgeConfigSpec.BooleanValue RANK_ABILITIES;
 
+    // Supply
+    public static final ForgeConfigSpec.IntValue UPKEEP_RANGE;
+    public static final ForgeConfigSpec.IntValue UPKEEP_FOOD;
+    public static final ForgeConfigSpec.IntValue UPKEEP_ARROWS;
+    public static final ForgeConfigSpec.IntValue ARMORY_STOCK;
+    public static final ForgeConfigSpec.IntValue SUPPLY_RANGE;
+
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
 
@@ -176,6 +183,21 @@ public final class Config {
         RANK_ABILITIES = b.comment("Ranks give bonuses to the soldiers under them, like a Sergeant's rally or a General's",
                         "army-wide damage bonus. Off: ranks only lead and talk.")
                 .define("rankAbilities", true);
+        b.pop();
+
+        b.push("supply");
+        UPKEEP_RANGE = b.comment("How far (in blocks) a soldier goes to an upkeep chest or armory. One following you only goes to",
+                        "ones nearby, once you stand still.")
+                .defineInRange("range", 64, 8, 256);
+        UPKEEP_FOOD = b.comment("Meals a soldier on supply duty keeps in every upkeep chest. It tops one up once it is down to half.")
+                .defineInRange("upkeepFood", 64, 0, 1728);
+        UPKEEP_ARROWS = b.comment("Arrows a soldier on supply duty keeps in every upkeep chest.")
+                .defineInRange("upkeepArrows", 128, 0, 1728);
+        ARMORY_STOCK = b.comment("Pieces of each kind of gear (melee weapons, bows, crossbows, shields and each armor piece) a soldier",
+                        "on supply duty keeps in every armory. 0 leaves armories alone.")
+                .defineInRange("armoryStock", 2, 0, 16);
+        SUPPLY_RANGE = b.comment("How far (in blocks) from its post a soldier on supply duty looks after chests and armories.")
+                .defineInRange("supplyDutyRange", 128, 16, 512);
         b.pop();
 
         SPEC = b.build();

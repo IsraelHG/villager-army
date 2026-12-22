@@ -20,6 +20,20 @@ import org.jetbrains.annotations.Nullable;
 public final class Quivers {
     private Quivers() {}
 
+    /** Whether any item is a quiver by its name. Items don't change once the game is running. */
+    @Nullable
+    private static Boolean namedQuivers;
+
+    /** Whether the game has any quivers at all. Plain Minecraft doesn't, so the slot stays hidden there. */
+    public static boolean exist() {
+        var tags = ForgeRegistries.ITEMS.tags();
+        if (tags != null && !tags.getTag(ModTags.QUIVERS).isEmpty()) return true;
+        if (namedQuivers == null) {
+            namedQuivers = ForgeRegistries.ITEMS.getValues().stream().anyMatch(item -> isQuiver(new ItemStack(item)));
+        }
+        return namedQuivers;
+    }
+
     /** Whether an item can go in a recruit's quiver slot. */
     public static boolean isQuiver(ItemStack stack) {
         if (stack.isEmpty()) return false;

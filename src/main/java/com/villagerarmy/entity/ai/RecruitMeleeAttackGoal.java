@@ -113,11 +113,11 @@ public class RecruitMeleeAttackGoal extends Goal {
         if (!inReach && (gap > REACH + 0.6D || !canSee || Math.abs(rise) > 2.0D)) {
             jumpingForCrit = false;
             recruit.setGuarding(true);
-            recruit.setRunning(gap > 3.0D);
+            double pace = Math.min(chaseSpeed, MovementHelper.chasePace(recruit, gap));
             if (--repathTimer <= 0) {
                 repathTimer = 6 + recruit.getRandom().nextInt(5);
                 recruit.setTravelGoal(target.position());
-                if (!recruit.isMovementBusy()) recruit.getNavigation().moveTo(target, chaseSpeed);
+                if (!recruit.isMovementBusy()) recruit.getNavigation().moveTo(target, pace);
             }
             return;
         }

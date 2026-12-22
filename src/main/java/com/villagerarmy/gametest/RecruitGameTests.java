@@ -1,7 +1,6 @@
 package com.villagerarmy.gametest;
 
 import com.mojang.authlib.GameProfile;
-import com.villagerarmy.Config;
 import com.villagerarmy.compat.ActivationRange;
 import com.villagerarmy.VillagerArmy;
 import com.villagerarmy.army.Achievement;
@@ -603,17 +602,6 @@ public class RecruitGameTests {
             if (training.skillCount() < Training.slots(rank)) training = training.learn(skill, rank);
         }
         soldier.setTraining(training);
-    }
-
-    /** Runs a test step with senior promotions left to the board, as with the config option off. */
-    private static void withoutApproval(Runnable step) {
-        boolean before = Config.SENIOR_APPROVAL.get();
-        Config.SENIOR_APPROVAL.set(false);
-        try {
-            step.run();
-        } finally {
-            Config.SENIOR_APPROVAL.set(before);
-        }
     }
 
     @GameTest(template = TEMPLATE)
@@ -1450,7 +1438,7 @@ public class RecruitGameTests {
         float health = sergeant.getMaxHealth();
         PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID());
         helper.assertTrue(sergeant.getRank() == Rank.SERGEANT, "A commission waits for the commander's approval");
-        withoutApproval(() -> PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID()));
+        PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID(), false);
         helper.assertTrue(sergeant.getRank() == Rank.SECOND_LIEUTENANT, "The board commissions them, got " + sergeant.getRank());
         helper.assertTrue(sergeant.getMaxHealth() > health, "Officers are tougher");
         helper.succeed();
@@ -1768,7 +1756,7 @@ public class RecruitGameTests {
                 .learn(Skill.SAPPER, Rank.SERGEANT).learn(Skill.ARMORER, Rank.SERGEANT));
         helper.assertTrue(PromotionBoard.targetOf(sergeant, data, now, 1.0F) == Rank.WARRANT_OFFICER_1,
                 "Two skills in its specialty open the warrant");
-        withoutApproval(() -> PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID()));
+        PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID(), false);
         helper.assertTrue(sergeant.getRank() == Rank.WARRANT_OFFICER_1, "Appointed, got " + sergeant.getRank());
         helper.assertTrue(sergeant.getTraining().has(Skill.ARMORER), "Keeps its skills");
         helper.succeed();
@@ -1951,7 +1939,7 @@ public class RecruitGameTests {
                 && !PromotionRequirements.needsApproval(Rank.STAFF_SERGEANT), "Sergeant First Class and up wait for you");
         PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID());
         helper.assertTrue(staffSergeant.getRank() == Rank.STAFF_SERGEANT, "The board only says it's ready");
-        withoutApproval(() -> PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID()));
+        PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID(), false);
         helper.assertTrue(staffSergeant.getRank() == Rank.SERGEANT_FIRST_CLASS, "With approval off it promotes, got "
                 + staffSergeant.getRank());
         helper.succeed();
@@ -2144,6 +2132,32 @@ public class RecruitGameTests {
         loaded.readAdditionalSaveData(tag);
         helper.assertTrue(loaded.getTags().contains(ActivationRange.EXCLUDE_TAG), "Soldiers from older saves get it when they load");
         loaded.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void swingsAreSeen(GameTestHelper helper) {
+        floor(helper);
+        RecruitEntity recruit = spawnHired(helper);
+        float[] furthest = {0.0F};
+        helper.onEachTick(() -> furthest[0] = Math.max(furthest[0], recruit.getAttackAnim(1.0F)));
+        helper.runAfterDelay(5, () -> recruit.swing(net.minecraft.world.InteractionHand.MAIN_HAND));
+        helper.runAfterDelay(20, () -> {
+            helper.assertTrue(furthest[0] > 0.7F, "The arm should go through the whole swing, got to " + furthest[0]);
+            helper.assertTrue(!recruit.swinging && recruit.getAttackAnim(1.0F) == 0.0F, "And come back down");
+            helper.succeed();
+        });
+    }
+
+    /** Plain Minecraft has no quivers, so there's no slot for one. */
+    @GameTest(template = TEMPLATE)
+    public static void noQuiverSlotWithoutQuivers(GameTestHelper helper) {
+        floor(helper);
+        RecruitEntity recruit = spawnHired(helper);
+        recruit.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        com.villagerarmy.menu.RecruitMenu menu = new com.villagerarmy.menu.RecruitMenu(1, helper.makeMockPlayer().getInventory(), recruit);
+        helper.assertTrue(menu.getSlot(com.villagerarmy.menu.RecruitMenu.QUIVER_SLOT).isActive() == Quivers.exist(),
+                "A bowman's quiver slot only shows if there are quivers");
         helper.succeed();
     }
 }

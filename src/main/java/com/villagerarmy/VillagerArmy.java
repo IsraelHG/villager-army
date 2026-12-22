@@ -2,6 +2,7 @@ package com.villagerarmy;
 
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.network.ModNetwork;
+import com.villagerarmy.registry.ModBlocks;
 import com.villagerarmy.registry.ModEntities;
 import com.villagerarmy.registry.ModItems;
 import com.villagerarmy.registry.ModMenus;
@@ -25,6 +26,8 @@ public class VillagerArmy {
     public VillagerArmy() {
         IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModEntities.ENTITY_TYPES.register(modBus);
+        ModBlocks.BLOCKS.register(modBus);
+        ModBlocks.BLOCK_ENTITIES.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModMenus.MENUS.register(modBus);
         modBus.addListener(this::commonSetup);

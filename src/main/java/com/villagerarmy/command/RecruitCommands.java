@@ -21,6 +21,13 @@ import com.villagerarmy.order.OrderService;
 import com.villagerarmy.order.OrderType;
 import com.villagerarmy.order.Selector;
 import com.villagerarmy.spawning.VillageRecruitSpawner;
+import com.villagerarmy.supply.Depot;
+import com.villagerarmy.supply.DepotData;
+import com.villagerarmy.supply.DepotService;
+import com.villagerarmy.supply.DepotType;
+import com.villagerarmy.supply.GearKind;
+import com.villagerarmy.supply.Stock;
+import com.villagerarmy.supply.SupplyNetwork;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -44,6 +51,7 @@ import java.util.Locale;
  * (one unit type, like {@code bowmen}, or everyone when left out). Also:
  * <ul>
  *   <li>{@code /recruits list} - your recruits in range with health, food and orders</li>
+ *   <li>{@code /recruits supplies} - your upkeep chests and armories in this dimension, and what's in them</li>
  *   <li>{@code /recruits group create|delete|rename|list|add|remove} - your own groups; {@code add} and
  *       {@code remove} work on the soldier in your crosshair</li>
  *   <li>{@code /recruits spawn <class> [count] [hired]} - (operators) spawns recruits at your feet;
@@ -74,6 +82,7 @@ public final class RecruitCommands {
 
         root.then(Commands.literal("list").executes(RecruitCommands::list));
         root.then(Commands.literal("units").executes(RecruitCommands::units));
+        root.then(Commands.literal("supplies").executes(RecruitCommands::supplies));
 
         root.then(Commands.literal("group")
                 .then(Commands.literal("list").executes(RecruitCommands::listGroups))
@@ -274,6 +283,35 @@ public final class RecruitCommands {
         return Component.literal(text.toString());
     }
 
+    /** Lists the player's depots in this dimension with where they are and how full. */
+    private static int supplies(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ServerLevel level = player.serverLevel();
+        List<Depot> depots = DepotData.get(level).of(player.getUUID());
+        if (depots.isEmpty()) {
+            ctx.getSource().sendFailure(Component.translatable("command.villagerarmy.supplies.none"));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.translatable("command.villagerarmy.supplies.title").withStyle(ChatFormatting.GOLD), false);
+        for (Depot depot : depots) {
+            Stock stock = SupplyNetwork.stock(level, depot);
+            Component held;
+            if (stock == null) {
+                held = Component.translatable("command.villagerarmy.supplies.away");
+            } else if (depot.type() == DepotType.UPKEEP) {
+                held = Component.translatable("command.villagerarmy.supplies.upkeep", stock.count(DepotService::isFood), stock.count(Stock.ARROWS));
+            } else {
+                int weapons = stock.count(GearKind.MELEE) + stock.count(GearKind.BOW) + stock.count(GearKind.CROSSBOW);
+                int armor = stock.count(GearKind.HELMET) + stock.count(GearKind.CHESTPLATE) + stock.count(GearKind.LEGGINGS) + stock.count(GearKind.BOOTS);
+                held = Component.translatable("command.villagerarmy.supplies.armory", weapons, stock.count(GearKind.SHIELD), armor);
+            }
+            Component line = Component.translatable("command.villagerarmy.supplies.entry", Component.translatable(depot.type().translationKey(depot.main())),
+                    depot.pos().getX(), depot.pos().getY(), depot.pos().getZ(), held);
+            ctx.getSource().sendSuccess(() -> line, false);
+        }
+        return depots.size();
+    }
+
     private static int list(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         List<RecruitEntity> recruits = OrderService.recruitsInRange(ctx.getSource().getPlayerOrException(), UnitType.ALL);
         ctx.getSource().sendSuccess(() -> Component.translatable("command.villagerarmy.list", recruits.size()), false);
@@ -299,8 +337,7 @@ public final class RecruitCommands {
         BlockPos pos = BlockPos.containing(source.getPosition());
 
         for (int i = 0; i < count; i++) {
-            RecruitEntity recruit = VillageRecruitSpawner.spawnAt(level, pos, pos);
-            recruit.applyClass(recruitClass);
+            RecruitEntity recruit = VillageRecruitSpawner.spawnAt(level, pos, pos, recruitClass);
             if (hired && player != null) recruit.hire(player);
         }
         source.sendSuccess(() -> Component.translatable(hired ? "command.villagerarmy.spawned_hired" : "command.villagerarmy.spawned",

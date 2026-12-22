@@ -9,6 +9,12 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.block.BlockRenderDispatcher;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.core.Direction;
+import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraftforge.client.model.data.ModelData;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -41,6 +47,7 @@ public class RecruitRenderer extends HumanoidMobRenderer<RecruitEntity, RecruitM
                 new HumanoidModel<>(context.bakeLayer(RecruitModel.INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(RecruitModel.OUTER_ARMOR)),
                 context.getModelManager()));
+        this.addLayer(new SupplyBarrelLayer(this, context.getBlockRenderDispatcher()));
     }
 
     @Override
@@ -142,6 +149,32 @@ public class RecruitRenderer extends HumanoidMobRenderer<RecruitEntity, RecruitM
                     background, LightTexture.FULL_BRIGHT);
         }
         poseStack.popPose();
+    }
+
+    /** A small barrel on the back of a soldier carrying supplies. */
+    private static class SupplyBarrelLayer extends RenderLayer<RecruitEntity, RecruitModel> {
+        private static final float SIZE = 0.45F;
+        private final BlockRenderDispatcher blocks;
+
+        SupplyBarrelLayer(RenderLayerParent<RecruitEntity, RecruitModel> parent, BlockRenderDispatcher blocks) {
+            super(parent);
+            this.blocks = blocks;
+        }
+
+        @Override
+        public void render(PoseStack poseStack, MultiBufferSource buffer, int light, RecruitEntity entity,
+                           float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
+                           float netHeadYaw, float headPitch) {
+            if (!entity.isCarryingLoad() || entity.isInvisible()) return;
+            poseStack.pushPose();
+            getParentModel().body.translateAndRotate(poseStack);
+            // Model space is upside down, with the back towards +z.
+            poseStack.translate(SIZE / 2.0F, 0.1F + SIZE, 0.2F);
+            poseStack.scale(-SIZE, -SIZE, SIZE);
+            blocks.renderSingleBlock(Blocks.BARREL.defaultBlockState().setValue(BarrelBlock.FACING, Direction.UP), poseStack,
+                    buffer, light, OverlayTexture.NO_OVERLAY, ModelData.EMPTY, null);
+            poseStack.popPose();
+        }
     }
 
     /** The biome outfit overlay (plains, desert, taiga and so on). */

@@ -52,7 +52,10 @@ public final class RecruitChatter {
         RALLY(8), FOCUS(6), HORN_CALL(6), HEAL(8), REPAIR(6), LAMP(5), LEARNED(8), SPECIALTY_CHOSEN(6),
         SKILL_READY(6), SPECIALTY_READY(6),
         // Patrol routes.
-        ROUTE_START(8), ROUTE_ROUND(8), ROUTE_RESUME(6), ROUTE_DONE(5), ROUTE_OFF_DUTY(6), ROUTE_ON_DUTY(6), ROUTE_LOST(5);
+        ROUTE_START(8), ROUTE_ROUND(8), ROUTE_RESUME(6), ROUTE_DONE(5), ROUTE_OFF_DUTY(6), ROUTE_ON_DUTY(6), ROUTE_LOST(5),
+        // Supplies.
+        RESTOCK(6), UPKEEP_EMPTY(5), ARMORY_DRAW(8), ARMORY_STORE(8), SUPPLY_START(6), SUPPLY_LOAD(8), SUPPLY_DROP(10),
+        SUPPLY_OUT(5), SUPPLY_STUCK(5);
 
         private final int variants;
         /** For lines said to a comrade, the relations there are lines for; empty for everything else. */
@@ -77,7 +80,7 @@ public final class RecruitChatter {
         public boolean important() {
             return switch (this) {
                 case NO_FOOD, NO_AMMO, STUCK, WEAPON_BROKE, NO_WEAPON, LOW_HEALTH, PROMOTED, DEMOTED, TO_COMMANDER,
-                        SKILL_READY, SPECIALTY_READY, ROUTE_LOST -> true;
+                        SKILL_READY, SPECIALTY_READY, ROUTE_LOST, UPKEEP_EMPTY, SUPPLY_OUT, SUPPLY_STUCK -> true;
                 default -> false;
             };
         }

@@ -1,10 +1,11 @@
 {
   "homepage": "https://github.com/IsraelHG/villager-army/releases",
   "promos": {
-    "1.20.1-latest": "1.1.0",
-    "1.20.1-recommended": "1.1.0"
+    "1.20.1-latest": "1.2.0",
+    "1.20.1-recommended": "1.2.0"
   },
   "1.20.1": {
+    "1.2.0": "Supplies: upkeep chests the whole army shares, the Armory block for weapons and armor, soldiers on supply duty who keep them all stocked from a main one you choose, soldiers that move at a steadier pace and find their way through doors, gates and stairs, and a fix for a crash when a soldier took a weapon from a chest.",
     "1.1.0": "Army structure: eight specialties with 24 skills, warrant officers and Generals, a chain of command from fire teams to brigades that passes your orders down, rank abilities, much harder promotions with a full service record to earn, patrol routes you record or mark out for soldiers to walk, and over 450 new lines of dialogue.",
     "1.0.0": "First release: soldiers for hire in villages, a command wheel, Army ranks from Private to Colonel with promotion boards, groups, formations, gear and supply sharing by rank, and over 2,200 lines of dialogue."
   }

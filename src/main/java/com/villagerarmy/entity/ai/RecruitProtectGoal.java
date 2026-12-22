@@ -55,7 +55,7 @@ public class RecruitProtectGoal extends Goal {
         recruit.getLookControl().setLookAt(charge, 10.0F, recruit.getMaxHeadXRot());
         if (--repathTimer > 0) return;
         repathTimer = 10;
-        double speed = MovementHelper.paceFor(recruit, recruit.distanceTo(charge));
+        double speed = Math.min(MovementHelper.paceFor(recruit, recruit.distanceTo(charge)), MovementHelper.RUN);
         MovementHelper.moveTowards(recruit, charge.position(), speed);
     }
 }

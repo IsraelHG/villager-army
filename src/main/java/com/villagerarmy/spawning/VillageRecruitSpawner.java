@@ -2,6 +2,7 @@ package com.villagerarmy.spawning;
 
 import com.villagerarmy.Config;
 import com.villagerarmy.VillagerArmy;
+import com.villagerarmy.data.RecruitClass;
 import com.villagerarmy.entity.Rank;
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.registry.ModEntities;
@@ -20,6 +21,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -180,9 +182,18 @@ public final class VillageRecruitSpawner {
 
     /** Creates one recruit for hire with a random class, belonging to the village at {@code home}. */
     public static RecruitEntity spawnAt(ServerLevel level, BlockPos pos, BlockPos home) {
+        return spawnAt(level, pos, home, null);
+    }
+
+    /**
+     * Creates one recruit for hire, with a random class if {@code recruitClass} is null. It gets its gear
+     * before it enters the world: players nearby aren't told about gear taken away in its first tick.
+     */
+    public static RecruitEntity spawnAt(ServerLevel level, BlockPos pos, BlockPos home, @Nullable RecruitClass recruitClass) {
         RecruitEntity recruit = ModEntities.RECRUIT.get().create(level);
         if (recruit == null) throw new IllegalStateException("Recruit entity type failed to create an entity");
         recruit.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, level.getRandom().nextFloat() * 360.0F, 0.0F);
+        if (recruitClass != null) recruit.applyClass(recruitClass);
         recruit.finalizeSpawn(level, level.getCurrentDifficultyAt(pos), MobSpawnType.EVENT, null, null);
         recruit.getOrders().setAnchor(home);
         level.addFreshEntity(recruit);

@@ -6,6 +6,69 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-21
+
+This one is about running a base. Upkeep used to be one chest per soldier, which got tedious as soon as
+I had more than a handful of them, so I redid it: chests belong to the whole army, weapons and armor get
+a block of their own, and a soldier can have the job of keeping everything stocked.
+
+A supply soldier is only useful if it can cross a base without getting stuck, so movement got a lot of
+work too. Most of the trouble came down to speed. Soldiers ran so fast that they overshot doors and
+corners, so now they move at a pace that suits what they're doing.
+
+### Upkeep
+- Upkeep chests belong to the whole army instead of one soldier, and you can have any number of them.
+  Soldiers use the nearest one that has what they need. Chests set with the old order carry over.
+- Soldiers restock before they run out, and take enough to last: 16 meals and 64 arrows.
+- Only two soldiers visit a chest at a time, so a wall doesn't empty out because everyone got hungry
+  at once. If every chest is empty, someone tells you.
+- Clear upkeep now works on the chest you look at. Both orders work with no soldiers around.
+- Chests from other mods work, and double chests count as one.
+
+### Armories
+- New block: the Armory, six rows for weapons, shields and armor. The top row is yours alone, so you
+  can keep your own gear there without a Private walking off in it.
+- Soldiers draw better gear, replace what's lost or about to break, and leave what they had.
+- Gear they don't need goes to the nearest armory with room. They now pick up armor nobody nearby
+  would wear, like a zombie's chestplate, if there's an armory to bring it to.
+
+### Supply duty
+- New order: a soldier on Supply duty keeps upkeep chests and armories stocked, on foot. Quartermasters
+  carry double.
+- New order: Main supply chooses the chest and the armory the others are filled from, so you only have
+  to fill one of each. Without one, the soldier evens them out.
+- Labels over your chests and armories while the wheel is open, or when you look at one.
+- `/recruits supplies` lists them all with what's in them.
+- `supply` config section, and 61 new lines of dialogue.
+
+### Movement
+- An order to move is a brisk walk, or a jog to somewhere far. A charge at an enemy is a run that eases
+  off for the last few blocks. Only a soldier left far behind you goes much faster than you can sprint.
+  Before this, they raced to any post more than ten blocks away at several times a player's sprint.
+- They slow down for doorways, stairs, steps, sharp corners and the last few blocks, so they no longer
+  overshoot, clip corners or get stuck coming in too fast.
+- They open fence gates as well as doors, a step before reaching them instead of after walking into
+  them, and shut what they opened once they've moved on, unless someone is right behind.
+- They walk straight across open ground instead of zigzagging block by block.
+- A soldier sent to a spot goes to that spot. It used to stop a block short and settle for that.
+- Better at getting unstuck: a jump only when walking into a block, then a new route, then giving up so
+  its orders can plan again. A soldier waiting its turn at a narrow spot no longer jumps about.
+- Routes are searched further, so the way round a big building or through rooms is found.
+- Recorded patrol routes keep your own pace: a walk, a sprint, or a sneak.
+
+### Fixes
+- The game no longer crashes when a soldier swaps its weapon for a better one from a chest.
+- About half of all soldiers never restocked from an upkeep chest at all. Now they all do.
+- Soldiers no longer look for weapons in a chest you marked for upkeep.
+- You can see soldiers swing their weapons now. They hit without moving an arm before.
+- The quiver slot only shows up if the game has quivers. Without a mod that adds them it was a slot
+  nothing fit in.
+- A soldier from `/recruits spawn` no longer looks like it's holding gear of another class.
+
+### Documentation
+- The README had turned into one very long list, so the details moved into guides in `docs/`, along with
+  some notes on why things work the way they do.
+
 ## [1.1.0] - 2026-12-20
 
 Ranks were in 1.0.0, but they didn't mean enough. Soldiers climbed too quickly, and apart from

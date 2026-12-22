@@ -12,6 +12,7 @@ import com.villagerarmy.compat.ActivationRange;
 import com.villagerarmy.entity.skill.SkillEffects;
 import com.villagerarmy.entity.skill.Training;
 import com.villagerarmy.entity.ai.GapLeaper;
+import com.villagerarmy.entity.ai.RecruitArmoryGoal;
 import com.villagerarmy.entity.ai.RecruitAttackAreaGoal;
 import com.villagerarmy.entity.ai.LadderClimber;
 import com.villagerarmy.entity.ai.RecruitLootChestGoal;
@@ -26,12 +27,15 @@ import com.villagerarmy.entity.ai.RecruitHoldPositionGoal;
 import com.villagerarmy.entity.ai.RecruitMeleeAttackGoal;
 import com.villagerarmy.entity.ai.RecruitMountGoal;
 import com.villagerarmy.entity.ai.RecruitMoveControl;
+import com.villagerarmy.entity.ai.RecruitNavigation;
+import com.villagerarmy.entity.ai.RecruitDoorGoal;
 import com.villagerarmy.entity.ai.RecruitProtectGoal;
 import com.villagerarmy.entity.ai.RecruitProtectTargetGoal;
 import com.villagerarmy.entity.ai.RecruitRestGoal;
 import com.villagerarmy.entity.ai.RecruitPatrolGoal;
 import com.villagerarmy.entity.ai.RecruitRoamGoal;
 import com.villagerarmy.entity.ai.RecruitRouteGoal;
+import com.villagerarmy.entity.ai.RecruitSupplyGoal;
 import com.villagerarmy.entity.ai.RecruitUpkeepGoal;
 import com.villagerarmy.entity.ai.RecruitVillageLifeGoal;
 import com.villagerarmy.entity.ai.FileDiscipline;
@@ -43,6 +47,9 @@ import com.villagerarmy.entity.trait.RecruitStats;
 import com.villagerarmy.hiring.HiringService;
 import com.villagerarmy.item.PatrolOrdersItem;
 import com.villagerarmy.patrol.PatrolRoute;
+import com.villagerarmy.supply.DepotType;
+import com.villagerarmy.supply.GearKind;
+import com.villagerarmy.supply.SupplyNetwork;
 import com.villagerarmy.menu.RecruitMenu;
 import com.villagerarmy.network.ModNetwork;
 import com.villagerarmy.network.RecruitSpeechPacket;
@@ -93,11 +100,10 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Creeper;
@@ -169,6 +175,9 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     /** The soldier's unit, for its screen and the command wheel (see {@link ChainOfCommand#describe}). */
     private static final EntityDataAccessor<String> UNIT_INFO =
             SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.STRING);
+    /** Carrying supplies between depots: shown as a barrel on its back. */
+    private static final EntityDataAccessor<Boolean> CARRYING_LOAD =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.BOOLEAN);
     /** Skill and rank bonuses on a single swing. */
     private static final UUID SKILL_BONUS_ID = UUID.fromString("f3a87c21-5d6e-4b19-8c04-7e2b9d1a6f58");
 
@@ -195,12 +204,15 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
     };
     private final SupplyShare supplies = new SupplyShare(this);
+    private final SupplyLoad supplyLoad = new SupplyLoad(this);
+    /** Where a soldier on supply duty was when a fight interrupted it, so it isn't drawn far off. */
+    @Nullable private Vec3 supplySpot;
     private final RecruitFoodData foodData = new RecruitFoodData();
     private final RecruitOrders orders = new RecruitOrders();
     private final RecruitChatter chatter = new RecruitChatter(this);
     private final RecruitMeleeAttackGoal meleeGoal = new RecruitMeleeAttackGoal(this, MovementHelper.RUN);
-    private final RecruitBowAttackGoal bowGoal = new RecruitBowAttackGoal(this, MovementHelper.RUN, 4, 18.0F);
-    private final RecruitCrossbowAttackGoal crossbowGoal = new RecruitCrossbowAttackGoal(this, MovementHelper.RUN, 20.0F);
+    private final RecruitBowAttackGoal bowGoal = new RecruitBowAttackGoal(this, MovementHelper.JOG, 4, 18.0F);
+    private final RecruitCrossbowAttackGoal crossbowGoal = new RecruitCrossbowAttackGoal(this, MovementHelper.JOG, 20.0F);
 
     private String baseName = "";
     private int experienceLevel = 1;
@@ -217,10 +229,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     private int shieldCooldown;
     /** True while the melee goal wants the shield up. */
     private boolean guarding;
-    private Vec3 lastStuckCheckPos = Vec3.ZERO;
     @Nullable private Vec3 lastExhaustionPos;
     @Nullable private UUID squadLeader;
-    private int stuckChecks;
     private Vec3 lastOwnerPos = Vec3.ZERO;
     private int ownerIdleTicks;
     /** Where the recruit is trying to get to, for jumping gaps and climbing out of holes. */
@@ -239,11 +249,6 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         this.setPersistenceRequired();
         this.setCanPickUpLoot(true);
         this.moveControl = new RecruitMoveControl(this);
-        if (this.getNavigation() instanceof GroundPathNavigation nav) {
-            nav.setCanOpenDoors(true);
-            nav.setCanPassDoors(true);
-            nav.setCanFloat(true);
-        }
         // Prefer land but don't refuse to swim; keep well clear of fire and powder snow.
         this.setPathfindingMalus(BlockPathTypes.WATER, 4.0F);
         this.setPathfindingMalus(BlockPathTypes.DANGER_FIRE, 16.0F);
@@ -259,6 +264,11 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             setStats(RecruitStats.roll(getRandom()));
             setHealth(getMaxHealth());
         }
+    }
+
+    @Override
+    protected PathNavigation createNavigation(Level level) {
+        return new RecruitNavigation(this, level);
     }
 
     /** Base attributes for every recruit; classes, ranks, levels and stats add to them. */
@@ -287,21 +297,25 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         this.entityData.define(STATS, 0);
         this.entityData.define(TRAINING, 0);
         this.entityData.define(UNIT_INFO, "");
+        this.entityData.define(CARRYING_LOAD, false);
     }
 
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(1, new OpenDoorGoal(this, true));
+        this.goalSelector.addGoal(1, new RecruitDoorGoal(this));
         this.goalSelector.addGoal(2, new RecruitRestGoal(this));
         // Priority 3 is the attack goal, swapped between melee, bow and crossbow by reassessWeaponGoal().
         this.goalSelector.addGoal(4, new RecruitMountGoal(this));
         this.goalSelector.addGoal(4, new RecruitUpkeepGoal(this));
+        this.goalSelector.addGoal(4, new RecruitArmoryGoal(this));
+        this.goalSelector.addGoal(4, new RecruitSupplyGoal(this, true));
         this.goalSelector.addGoal(4, new RecruitLootChestGoal(this));
         this.goalSelector.addGoal(5, new RecruitHoldPositionGoal(this));
         this.goalSelector.addGoal(5, new RecruitFollowOwnerGoal(this));
         this.goalSelector.addGoal(5, new RecruitProtectGoal(this));
         this.goalSelector.addGoal(5, new RecruitRouteGoal(this));
+        this.goalSelector.addGoal(5, new RecruitSupplyGoal(this, false));
         this.goalSelector.addGoal(6, new RecruitPatrolGoal(this));
         this.goalSelector.addGoal(6, new RecruitRoamGoal(this));
         this.goalSelector.addGoal(6, new RecruitVillageLifeGoal(this));
@@ -564,6 +578,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             case PATROL -> {
                 if (orders.patrolCenter() == null) orders.setPatrolCenter(blockPosition());
             }
+            case SUPPLY -> {
+                orders.setAnchor(blockPosition());
+                supplySpot = null;
+            }
             default -> { }
         }
         getNavigation().stop();
@@ -709,6 +727,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             case PATROL -> orders.patrolCenter() == null ? null : Vec3.atBottomCenterOf(orders.patrolCenter());
             case ROUTE -> orders.route() == null || orders.route().isEmpty() ? null
                     : orders.route().get(orders.routeIndex()).position();
+            case SUPPLY -> supplySpot != null ? supplySpot : orders.anchor() == null ? null : Vec3.atBottomCenterOf(orders.anchor());
         };
     }
 
@@ -1018,6 +1037,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
         ItemStack quiver = quiverSlot.removeItemNoUpdate(0);
         if (!quiver.isEmpty()) spawnAtLocation(quiver);
+        supplyLoad.takeAll().forEach(this::spawnAtLocation);
         level.sendParticles(ParticleTypes.POOF, getX(), getY() + 1.0D, getZ(), 12, 0.3D, 0.5D, 0.3D, 0.02D);
         this.playSound(SoundEvents.VILLAGER_NO, 1.0F, 1.0F);
         UUID owner = getOwnerUUID();
@@ -1077,9 +1097,21 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
     }
 
-    /** Switches between the melee, bow and crossbow attack goals to match the weapon held. */
+    /** True while the AI runs: its list of goals can't be changed from inside one of them. */
+    private boolean thinking;
+    private boolean weaponGoalOutdated;
+
+    /**
+     * Switches between the melee, bow and crossbow attack goals to match the weapon held.
+     * From inside a goal (one that swaps weapons, say) it waits until all of them have had their turn.
+     */
     public void reassessWeaponGoal() {
         if (meleeGoal == null || bowGoal == null || crossbowGoal == null) return; // during construction
+        if (thinking) {
+            weaponGoalOutdated = true;
+            return;
+        }
+        weaponGoalOutdated = false;
         this.goalSelector.removeGoal(meleeGoal);
         this.goalSelector.removeGoal(bowGoal);
         this.goalSelector.removeGoal(crossbowGoal);
@@ -1179,6 +1211,25 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     /** The helper that shares food, arrows and gear with comrades. */
     public SupplyShare getSupplies() {
         return supplies;
+    }
+
+    /** What the recruit carries between depots on supply duty. */
+    public SupplyLoad getSupplyLoad() {
+        return supplyLoad;
+    }
+
+    /** Whether the recruit has supplies on its back. Synced, for the renderer. */
+    public boolean isCarryingLoad() {
+        return this.entityData.get(CARRYING_LOAD);
+    }
+
+    void setCarryingLoad(boolean carrying) {
+        this.entityData.set(CARRYING_LOAD, carrying);
+    }
+
+    /** Records where the recruit is on its supply run, as the point its fights stay close to. */
+    public void setSupplySpot(Vec3 spot) {
+        supplySpot = spot;
     }
 
     /** The one-slot container holding the recruit's quiver. */
@@ -1702,7 +1753,15 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
 
     @Override
     public void aiStep() {
-        super.aiStep();
+        // The game only does this for players and monsters; without it an arm never moves in a swing.
+        updateSwingTime();
+        thinking = true;
+        try {
+            super.aiStep();
+        } finally {
+            thinking = false;
+        }
+        if (weaponGoalOutdated) reassessWeaponGoal();
         if (this.level().isClientSide || !isAlive()) return;
         absorbNearbyOrbs();
         addMovementExhaustion();
@@ -1721,7 +1780,6 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             dropTargetOutsideLeash();
         }
         if (this.tickCount % 20 == 0) {
-            checkStuck();
             chatter.tickSecond();
             supplies.tickSecond();
             if (this.tickCount % 60 == 0) refillQuiver();
@@ -1743,26 +1801,6 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
     }
 
-    /** Jumps, then re-plans the route, when a recruit has been walking into a wall. */
-    private void checkStuck() {
-        if (getNavigation().isDone() || isPassenger()) {
-            stuckChecks = 0;
-            lastStuckCheckPos = position();
-            return;
-        }
-        if (position().distanceToSqr(lastStuckCheckPos) < 0.09D) {
-            stuckChecks++;
-            if (stuckChecks >= 2 && onGround()) getJumpControl().jump();
-            if (stuckChecks >= 3) getNavigation().recomputePath();
-            if (stuckChecks >= 6) {
-                getNavigation().stop();
-                stuckChecks = 0;
-            }
-        } else {
-            stuckChecks = 0;
-        }
-        lastStuckCheckPos = position();
-    }
 
     @Override
     public boolean wantsToPickUp(ItemStack stack) {
@@ -1770,8 +1808,14 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         if (stack.getItem() instanceof ArrowItem) return true;
         if (WeaponCare.Kind.of(stack) != null) return backpack.canAddItem(stack) || weakestPackWeapon() >= 0
                 && WeaponShare.rate(backpack.getItem(weakestPackWeapon())) < WeaponShare.rate(stack);
-        if (ArmorShare.slotOf(stack) != null) return ArmorShare.wanted(this, stack);
+        if (ArmorShare.slotOf(stack) != null) return ArmorShare.wanted(this, stack) || isWorthStoring(stack);
         return isWantedFood(stack) && backpack.canAddItem(stack);
+    }
+
+    /** Armor nobody here needs is still worth taking home if there's an armory around to put it in. */
+    private boolean isWorthStoring(ItemStack stack) {
+        return GearKind.isUsable(stack) && backpack.canAddItem(stack)
+                && !SupplyNetwork.near(this, DepotType.ARMORY, Config.UPKEEP_RANGE.get()).isEmpty();
     }
 
     /** The pack slot of the weakest weapon in it, or -1 if it holds none. */
@@ -1942,6 +1986,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
         ItemStack quiver = quiverSlot.removeItemNoUpdate(0);
         if (!quiver.isEmpty()) spawnAtLocation(quiver);
+        supplyLoad.takeAll().forEach(this::spawnAtLocation);
     }
 
     // ---------------------------------------------------------------- saving
@@ -1983,6 +2028,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
         tag.put("Backpack", items);
         if (!getQuiver().isEmpty()) tag.put("Quiver", getQuiver().save(new CompoundTag()));
+        if (!supplyLoad.isEmpty()) tag.put("SupplyLoad", supplyLoad.save());
     }
 
     @Override
@@ -2021,6 +2067,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             }
         }
         quiverSlot.setItem(0, tag.contains("Quiver") ? ItemStack.of(tag.getCompound("Quiver")) : ItemStack.EMPTY);
+        supplyLoad.load(tag, "SupplyLoad");
         refreshName();
         reassessWeaponGoal();
     }

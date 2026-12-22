@@ -5,10 +5,15 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.control.MoveControl;
 
 /**
- * Vanilla movement, plus strafing at a chosen speed rather than the slow shuffle skeletons use, and
+ * Vanilla movement with a few changes. Sprinting is only for looks: its 30% is taken back off, so the
+ * pace a goal asks for is the pace it gets. The route just ahead can hold the pace down (see
+ * {@link RecruitNavigation#paceCap()}). Plus strafing at a chosen speed rather than the slow shuffle skeletons use, and
  * standing still (path kept) while the soldier waits its turn at a narrow spot.
  */
 public class RecruitMoveControl extends MoveControl {
+    /** What sprinting multiplies movement speed by. */
+    private static final double SPRINT_BOOST = 1.3D;
+
     /** Creates the move control for a recruit. */
     public RecruitMoveControl(Mob mob) {
         super(mob);
@@ -20,6 +25,15 @@ public class RecruitMoveControl extends MoveControl {
             mob.setSpeed(0.0F);
             mob.setZza(0.0F);
             mob.setXxa(0.0F);
+            return;
+        }
+        if (operation == Operation.MOVE_TO && mob instanceof RecruitEntity recruit && !recruit.isMovementBusy()) {
+            double asked = speedModifier;
+            double pace = recruit.isSprinting() ? asked / SPRINT_BOOST : asked;
+            if (recruit.getNavigation() instanceof RecruitNavigation navigation) pace = Math.min(pace, navigation.paceCap());
+            speedModifier = pace;
+            super.tick();
+            speedModifier = asked;
             return;
         }
         super.tick();

@@ -51,7 +51,9 @@ public enum OrderType {
 
     // Logistics
     UPKEEP(OrderCategory.LOGISTICS, Items.CHEST, Aim.BLOCK),
-    CLEAR_UPKEEP(OrderCategory.LOGISTICS, Items.BARREL, Aim.NONE),
+    CLEAR_UPKEEP(OrderCategory.LOGISTICS, Items.BARREL, Aim.BLOCK),
+    MAIN_SUPPLY(OrderCategory.LOGISTICS, Items.ENDER_CHEST, Aim.BLOCK),
+    SUPPLY_DUTY(OrderCategory.LOGISTICS, Items.CHEST_MINECART, Aim.NONE),
     REST(OrderCategory.LOGISTICS, Items.RED_BED, Aim.BLOCK),
     CLEAR_REST(OrderCategory.LOGISTICS, Items.WHITE_BED, Aim.NONE),
     MOUNT(OrderCategory.LOGISTICS, Items.SADDLE, Aim.ENTITY),

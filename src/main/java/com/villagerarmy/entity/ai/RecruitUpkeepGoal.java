@@ -1,109 +1,151 @@
 package com.villagerarmy.entity.ai;
 
+import com.villagerarmy.entity.RecruitChatter;
 import com.villagerarmy.entity.RecruitEntity;
+import com.villagerarmy.entity.SupplyShare;
+import com.villagerarmy.supply.DepotData;
+import com.villagerarmy.supply.DepotType;
+import com.villagerarmy.supply.Stock;
+import com.villagerarmy.supply.SupplyNetwork;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.Container;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
-import net.minecraft.world.item.ArrowItem;
+import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 import java.util.EnumSet;
+import java.util.List;
 
 /**
- * Restocks from the upkeep container (a chest, barrel or any block inventory) set by the "Upkeep"
- * order: takes food when hungry with none left, and arrows when a bow or crossbow runs dry.
+ * Restocks food and arrows from the army's upkeep chests before running out. It uses the nearest chest
+ * that has what it needs, so an empty one sends it on to the next. A couple of soldiers go to a chest
+ * at a time and the rest wait their turn.
  */
 public class RecruitUpkeepGoal extends Goal {
-    private static final double MAX_DISTANCE_SQR = 64.0D * 64.0D;
-    private static final int FOOD_TO_TAKE = 16;
-    private static final int ARROWS_TO_TAKE = 32;
+    /** With fewer meals than this it goes for more, and takes enough for {@link #FULL_MEALS}. */
+    private static final int LOW_MEALS = 4;
+    private static final int FULL_MEALS = 16;
+    private static final int LOW_ARROWS = 16;
+    private static final int FULL_ARROWS = 64;
+    /** Checks between looks (one check every other tick), and after a trip that got it nothing. */
+    private static final int CHECK_INTERVAL = 20;
+    private static final int AFTER_FAILURE = 600;
 
     private final RecruitEntity recruit;
-    private BlockPos container;
-    private int repathTimer;
-    private int timeout;
+    private int cooldown;
+    private DepotVisit visit;
+    private int moved;
 
-    /** Takes food and arrows from the upkeep chest when running low. */
     public RecruitUpkeepGoal(RecruitEntity recruit) {
         this.recruit = recruit;
-        this.setFlags(EnumSet.of(Flag.MOVE));
+        // Not every soldier in the army on the same tick.
+        this.cooldown = recruit.getRandom().nextInt(CHECK_INTERVAL);
+        this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
-    private boolean needsFood() {
-        return recruit.getFoodData().getFoodLevel() <= 14 && !recruit.hasFoodInBackpack();
+    private int mealsMissing(int low) {
+        int meals = SupplyShare.meals(recruit);
+        return meals < low ? FULL_MEALS - meals : 0;
     }
 
-    private boolean needsArrows() {
-        return RecruitEntity.isRangedWeapon(recruit.getMainHandItem()) && !recruit.hasAmmo();
+    private int arrowsMissing(int low) {
+        ItemStack weapon = recruit.getMainHandItem();
+        if (!RecruitEntity.isRangedWeapon(weapon)) return 0;
+        if (weapon.getItem() instanceof BowItem
+                && EnchantmentHelper.getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS, weapon) > 0) return 0;
+        int arrows = SupplyShare.arrows(recruit);
+        return arrows < low ? FULL_ARROWS - arrows : 0;
     }
 
     @Override
     public boolean canUse() {
-        if (recruit.tickCount % 40 != 0 || recruit.getTarget() != null || recruit.isPassenger()) return false;
-        BlockPos pos = recruit.getOrders().upkeepPos();
-        if (pos == null || !(needsFood() || needsArrows())) return false;
-        if (recruit.position().distanceToSqr(Vec3.atCenterOf(pos)) > MAX_DISTANCE_SQR) return false;
-        if (!(recruit.level().getBlockEntity(pos) instanceof Container)) return false;
-        container = pos;
-        return true;
+        // Counted in calls: goals are only asked every other tick, so tickCount can't be used here.
+        if (--cooldown > 0) return false;
+        cooldown = CHECK_INTERVAL;
+        if (!(recruit.level() instanceof ServerLevel level) || !recruit.isHired()) return false;
+        shareOldUpkeep(level);
+        boolean food = mealsMissing(LOW_MEALS) > 0;
+        boolean arrows = arrowsMissing(LOW_ARROWS) > 0;
+        if (!food && !arrows) return false;
+        boolean urgent = food && mealsMissing(1) > 0 && recruit.getFoodData().getFoodLevel() <= 14
+                || arrows && arrowsMissing(1) > 0;
+        double range = Errands.range(recruit, urgent);
+        if (range <= 0.0D) return false;
+
+        List<Stock> stocks = SupplyNetwork.near(recruit, DepotType.UPKEEP, range);
+        boolean anyLeft = false;
+        for (Stock stock : stocks) {
+            boolean useful = food && stock.has(recruit::isWantedFood) || arrows && stock.has(Stock.ARROWS);
+            anyLeft |= useful;
+            if (!useful || !SupplyNetwork.canVisit(recruit, stock.depot())) continue;
+            visit = new DepotVisit(recruit, stock.depot());
+            return true;
+        }
+        if (!stocks.isEmpty() && !anyLeft && urgent && SupplyNetwork.mayWarn(recruit)) {
+            recruit.getChatter().sayNow(RecruitChatter.Topic.UPKEEP_EMPTY);
+        }
+        return false;
+    }
+
+    /** Up to 1.1 each soldier had its own upkeep chest. Those become chests for the whole army. */
+    private void shareOldUpkeep(ServerLevel level) {
+        BlockPos old = recruit.getOrders().upkeepPos();
+        if (old == null || !level.isLoaded(old)) return;
+        DepotData data = DepotData.get(level);
+        if (SupplyNetwork.itemsAt(level, old) != null && data.at(level, old) == null) {
+            data.mark(level, old, recruit.getOwnerUUID(), DepotType.UPKEEP);
+        }
+        recruit.getOrders().setUpkeepPos(null);
     }
 
     @Override
     public boolean canContinueToUse() {
-        return container != null && timeout > 0 && recruit.getTarget() == null && (needsFood() || needsArrows());
+        return visit != null && recruit.getTarget() == null;
+    }
+
+    @Override
+    public boolean requiresUpdateEveryTick() {
+        return true;
     }
 
     @Override
     public void start() {
-        repathTimer = 0;
-        timeout = 600;
+        moved = 0;
+        SupplyNetwork.setVisiting(recruit, visit.depot(), true);
     }
 
     @Override
     public void stop() {
-        container = null;
-        recruit.getNavigation().stop();
-        recruit.setRunning(false);
+        if (visit == null) return;
+        SupplyNetwork.setVisiting(recruit, visit.depot(), false);
+        visit.stop();
+        visit = null;
     }
 
     @Override
     public void tick() {
-        timeout--;
-        Vec3 center = Vec3.atCenterOf(container);
-        if (recruit.position().distanceToSqr(center) <= 6.25D) {
-            restock();
-            container = null;
-            return;
-        }
-        if (--repathTimer <= 0) {
-            repathTimer = 20;
-            MovementHelper.moveTowards(recruit, center, MovementHelper.paceFor(recruit, Math.sqrt(recruit.position().distanceToSqr(center))));
-        }
+        if (visit == null) return;
+        double distance = Math.sqrt(visit.depot().pos().distToCenterSqr(recruit.position()));
+        DepotVisit.State state = visit.tick(MovementHelper.errandPace(recruit, distance > 24.0D), this::restock);
+        if (state == DepotVisit.State.UNDER_WAY) return;
+        if (moved == 0) cooldown = AFTER_FAILURE;
+        stop();
     }
 
-    private void restock() {
-        BlockEntity blockEntity = recruit.level().getBlockEntity(container);
-        if (!(blockEntity instanceof Container inventory)) return;
-        int food = needsFood() ? FOOD_TO_TAKE : 0;
-        int arrows = needsArrows() ? ARROWS_TO_TAKE : 0;
-        for (int i = 0; i < inventory.getContainerSize() && (food > 0 || arrows > 0); i++) {
-            ItemStack stack = inventory.getItem(i);
-            if (stack.isEmpty()) continue;
-            int wanted = 0;
-            if (food > 0 && recruit.isSafeFood(stack, false)) wanted = Math.min(food, stack.getCount());
-            else if (arrows > 0 && stack.getItem() instanceof ArrowItem) wanted = Math.min(arrows, stack.getCount());
-            if (wanted == 0) continue;
+    private void restock(Stock stock) {
+        // While it's there, it tops up on both.
+        int food = stock.take(recruit::isWantedFood, mealsMissing(FULL_MEALS), this::pack);
+        int arrows = stock.take(Stock.ARROWS, arrowsMissing(FULL_ARROWS), recruit::storeArrows);
+        if (food > 0) recruit.getChatter().onFoundFood();
+        if (arrows > 0) recruit.getChatter().onHasAmmo();
+        moved = food + arrows;
+        if (moved > 0) recruit.getChatter().event(RecruitChatter.Topic.RESTOCK);
+    }
 
-            ItemStack taken = stack.copyWithCount(wanted);
-            ItemStack left = recruit.getBackpack().addItem(taken);
-            int moved = wanted - left.getCount();
-            if (moved <= 0) break; // backpack full
-            stack.shrink(moved);
-            if (recruit.isSafeFood(taken, false)) food -= moved;
-            else arrows -= moved;
-        }
-        inventory.setChanged();
+    private ItemStack pack(ItemStack stack) {
+        if (!recruit.getBackpack().canAddItem(stack)) recruit.tossJunk();
+        return recruit.getBackpack().addItem(stack);
     }
 }
