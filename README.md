@@ -5,8 +5,8 @@ as your own army. They wear armor, fight with swords, shields, bows and crossbow
 Army ranks, and take your orders through a command wheel.
 
 I play a lot of modded medieval packs and always wanted an army that felt like real soldiers
-instead of pets, so I started building one. This is the first release, so expect a few bugs and
-expect things to change between versions.
+instead of pets, so I started building one. It's still young, so expect a few bugs and expect
+things to change between versions.
 
 ## Installing
 
@@ -20,6 +20,8 @@ expect things to change between versions.
 2. Right-click one to open the hire screen, check its stats and price, and hire it for emeralds.
 3. Your soldier follows you. Look at a spot or a mob, hold X, and let go over an order.
 4. Crouch and right-click a soldier to give it armor, weapons, food and arrows.
+5. Once a soldier makes Private First Class, press the button left of the XP bar on its screen to
+. To guard a town, craft Patrol Orders, record a walk around it, and right-click a soldier with them.
 
 ## Features
 
@@ -140,26 +142,102 @@ expect things to change between versions.
   fights, how many enemies and of what kind, who killed the most, who did the most damage, the best
   critical hits and shield blocks, and who fell. Then whoever did best has something to say: a junior
   soldier brags to its sergeant, or a senior soldier who topped the list itself says it's no surprise
-  and gets called a bragger. Over 2,200 lines of dialogue in all.
-- Army ranks for every enlisted grade, from Private (E-1) up to Command Sergeant Major (E-9), and
-  officers from Second Lieutenant (O-1) to Colonel (O-6). E-4 has both ranks, Specialist and
-  Corporal. Every pay grade adds a heart (officers start at nine extra hearts), and the insignia
-  floats above your soldiers' heads and shows on their screen and the hire screen.
-- Promotion is earned, slowly. A promotion board sits once a minute and needs all of:
+  and gets called a bragger. Over 2,600 lines of dialogue in all.
+- Army ranks on three ladders: enlisted from Private (E-1) up to Command Sergeant Major (E-9),
+  warrant officers from Warrant Officer 1 (W-1) to Chief Warrant Officer 5 (W-5), and officers from
+  Second Lieutenant (O-1) to General (O-10). E-4 has both ranks, Specialist and Corporal. Every pay
+  grade adds a heart (warrant officers start at eight extra hearts, officers at nine), and the
+  insignia floats above your soldiers' heads and shows on their screen and the hire screen.
+- Promotion is earned, and slowly. A promotion board sits once a minute and needs all of:
   - Merit from achievements, each weighed differently (see the table below).
   - A level at the current rank: level 3 to make PV2, one more for every rank after, and level 10
     from Master Sergeant up.
   - Time in service and time at the current rank, both counted in in-game days, the same days as
-  the day counter (a night slept through counts). Command Sergeant
-    Major takes 90 days in service and 16,000 merit.
+    the day counter (a night slept through counts).
+  - Battles fought, so rank means combat experience and not one lucky fight.
+  - Its training done: a soldier with an empty skill slot isn't promoted.
+  - Time leading a unit, for Sergeant and up: days spent at the head of a fire team, squad or
+    larger unit, or as its senior NCO.
+  - Battle awards (most kills, most damage, most crits, bodyguard), from Staff Sergeant up.
+  - Dangerous enemies killed, from Master Sergeant up: ravagers, evokers, illusioners, witches,
+    piglin brutes, elder guardians, the Warden, the Wither and the Ender Dragon, plus anything
+    hostile with 80 or more health, so bosses from other mods count. Data packs can add to the
+    `villagerarmy:dangerous_enemies` entity tag.
+  - Recent form: merit earned lately, so a soldier that has only stood guard for weeks doesn't
+    coast up.
+  - A clean record: no demotion in the last 10 days, and for a leadership rank, fewer than 3
+    soldiers lost under its command in the last 7 days.
   - A free place. An army only has so many of each rank: one specialist per 3 soldiers, one sergeant
     per 6, one master sergeant per 20, and a single Command Sergeant Major once you lead 50.
-  - Officers: a Sergeant or higher with 3,000 merit, level 10, 20 days in service and 6 at its rank
-    can be commissioned as a Second Lieutenant instead of moving up the enlisted ranks, one per 10
-    soldiers. From there it's Lieutenant, Captain, Major, Lieutenant Colonel and Colonel, each harder
-    to reach and with fewer places.
+
+  | Rank | Merit | Days in service | Days at rank below | Battles | Days leading | Awards | Dangerous kills |
+  |---|---|---|---|---|---|---|---|
+  | Private (PV2) | 100 | 2 | 1 | 1 | | | |
+  | Private First Class | 450 | 8 | 4 | 3 | | | |
+  | Specialist / Corporal | 1,200 / 2,400 | 16 / 24 | 6 | 6 / 8 | | | |
+  | Sergeant | 4,500 | 36 | 8 | 12 | 2 | | |
+  | Staff Sergeant | 7,500 | 55 | 10 | 18 | 4 | 1 | |
+  | Sergeant First Class | 12,000 | 75 | 12 | 25 | 6 | 2 | |
+  | Master / First Sergeant | 18,000 / 25,000 | 100 / 120 | 16 | 35 / 45 | 8 / 10 | 3 / 4 | 1 / 2 |
+  | Sergeant Major / Command Sergeant Major | 36,000 / 48,000 | 150 / 180 | 20 / 24 | 60 / 80 | 14 / 18 | 6 / 8 | 3 / 5 |
+  | Warrant Officer 1 to Chief Warrant Officer 5 | 7,500 to 60,000 | 32 to 190 | 10 to 28 | 12 to 55 | | 1 to 6 | up to 3 |
+  | Second Lieutenant to Colonel | 9,000 to 90,000 | 40 to 220 | 12 to 30 | 15 to 80 | 3 to 26 | 1 to 8 | up to 6 |
+  | Brigadier General to General | 120,000 to 250,000 | 260 to 400 | 36 to 60 | 100 to 160 | 30 to 50 | 10 to 16 | 10 to 25 |
+
+  - Officers: a Sergeant or higher with the record for it can be commissioned as a Second
+    Lieutenant instead of moving up the enlisted ranks, one per 10 soldiers. From there it's
+    Lieutenant, Captain, Major, Lieutenant Colonel and Colonel, each harder to reach and with fewer
+    places.
+  - Warrant officers: a Sergeant or higher with two skills in its specialty (see below) and the
+    record for it can be appointed Warrant Officer 1, one per 12 soldiers. A warrant comes a little
+    sooner than a commission. Warrant officers are masters of their trade: they lead no unit, keep
+    their specialty, hold three skills instead of two, and their skills are 15% stronger per
+    warrant grade.
+  - Generals: Brigadier General, Major General, Lieutenant General and General, one of each, and
+    only in a big army: a Brigadier General needs 150 soldiers and a General 400, so raise
+    `maxRecruitsPerPlayer` (50 by default) if you want to see one.
   When a rank is full, a soldier in clearly better recent form (merit earned lately, which fades
-  every day) takes it from the holder in the worst form, who steps down a rank.
+  every day) takes it from the holder in the worst form, who steps down a rank. Promotions to
+  Sergeant First Class and above, and every warrant and commission, wait for you: the board tells
+  you who's ready and you promote them from their screen (`seniorPromotionsNeedApproval`). Set
+  `promotionsNeedApproval` and every promotion waits for you. Hover over a soldier's merit to see
+  the whole checklist for its next rank, ticked off as it goes.
+- Specialties and skills. From Private First Class on, a soldier can train in one of eight
+  specialties and learn its skills: one skill at PFC, two from Specialist up and for officers, three
+  for warrant officers. From Specialist up it can take a second specialty and learn one skill from
+  it. Open its training with the button left of the XP bar on its screen (a gold `!` means it has a
+  slot to fill, and it'll tell you so too).
+
+  | Specialty | Skills |
+  |---|---|
+  | Infantry | Shield Wall (20% less damage beside another shield), Cleave (hits splash onto enemies next to the target), Charge (first hit on each enemy +50%) |
+  | Marksman | Long Shot (faster, truer arrows), Headshot (one shot in five is a +50% critical), Thrifty (a third of shots cost no arrow) |
+  | Medic | Field Dressing (heals the most hurt comrade nearby), Splash Healing (Regeneration for everyone around a badly hurt comrade), Triage (further reach, double healing on the badly hurt) |
+  | Scout | Keen Eyes (enemies within 24 blocks glow), Quiet Step (noticed from half as far), Pathfinder (15% faster) |
+  | Quartermaster | Rationing (comrades nearby get hungry 25% slower), Supply Run (shares from twice as far, twice as often), Field Repair (mends comrades' armor) |
+  | Signal | Relay (passes orders to everyone within 48 blocks), Horn Call (Speed for everyone nearby when a fight starts), Long Line (passes orders to the whole army) |
+  | Cavalry | Mounted Charge (+40% damage on horseback), Steady Horse (its mount takes 40% less damage), Rider (its mount runs 20% faster) |
+  | Engineer | Sapper (half damage from explosions, +50% against creepers), Lamplighter (puts down torches from its pack in the dark), Armorer (mends comrades' weapons and shields) |
+- A chain of command. Your army sorts itself into units by rank: a Corporal leads a fire team of
+  four, a Sergeant or Staff Sergeant a squad of two fire teams, a Lieutenant a platoon of up to three
+  squads with a Sergeant First Class as platoon sergeant, a Captain a company, a Major or Lieutenant
+  Colonel a battalion, a Colonel a brigade, and the senior General the whole army. Senior NCOs
+  serve beside their officer and take over if there isn't one; warrant officers serve on the senior
+  leader's staff. Units work at any size, and the soldier's screen shows which one it's in.
+  - Orders pass down the chain: leaders hand them on to their soldiers further away than you can
+    reach (NCOs 24 blocks, officers 32, a Colonel 64).
+  - Look at a leader while the wheel is open and a button for its unit appears, like "SGT Harold's
+    squad (9)". Pick it and your orders go to that unit only.
+  - When a leader falls, its platoon sergeant (or its most senior soldier) takes over and says so.
+- Rank abilities. A Corporal's fire team hits 5% harder near it. A Sergeant rallies its soldiers
+  when one is badly hurt (Resistance and Regeneration, once a minute), and from Staff Sergeant up
+  its squad joins in on whatever it attacks and learns 10% faster. Soldiers near a Master Sergeant
+  get hungry slower, near a First Sergeant heal faster, and near a Sergeant Major take 10% less
+  damage; a Command Sergeant Major cuts the merit needed for promotions up to Sergeant by 15%.
+  Soldiers under a Captain guard a wider area around their post, a Major doubles the area an
+  Attack order covers, soldiers under a Lieutenant Colonel defend villagers nearby, a Colonel's
+  brigade hits 5% harder, and the senior General gives the whole army 3% more damage and 3% less
+  damage taken per star. Turn them off with `rankAbilities` in the config.
 - Achievements and what they're worth in merit. Each counts once per occurrence unless noted, and
   some are capped per battle so one lucky fight can't carry a career. Server owners can change any
   weight with `achievementWeights` in the config.
@@ -178,6 +256,7 @@ expect things to change between versions.
   | Each critical hit | 0.5 | 8 |
   | Each attack blocked with a shield | 0.25 | 3 |
   | Each point of damage dealt | 0.05 (1 per 20) | 15 |
+  | Killing a dangerous enemy (see above) | 5 | |
   | Award: most damage in the battle (at least 10) | 5 | |
   | Award: most kills in the battle (at least 2) | 5 | |
   | Award: bodyguard, most arrows stopped for you | 5 | |
@@ -186,9 +265,9 @@ expect things to change between versions.
   New achievements are one entry in `Achievement.java`; its javadoc lists the steps.
 - After each battle you get a battle report: how long it lasted, enemies down, and who did the most
   damage, got the most kills and crits, and shielded you. The best get awards worth extra merit.
-- As commander you can promote a soldier yourself from its screen (half the merit, but the same time
-  and free place) or demote one. Hover over its merit to see its full service record and what the
-  next rank still needs. Village squad leaders top out at Sergeant First Class: E-8, E-9 and the
+- As commander you can promote a soldier yourself from its screen (half the merit, but every other
+  requirement and a free place) or demote one. Hover over its merit to see its full service record
+  and what the next rank still needs. Village squad leaders top out at Sergeant First Class: E-8, E-9 and the
   officer ranks are only earned in your service.
 - Better movement. Recruits never teleport: they walk briskly, and the further behind they fall the
   faster they run, so they never fall behind a sprint-jumping player, without racing ahead of you. When you stop, they wait a few
@@ -205,6 +284,28 @@ expect things to change between versions.
   soldiers by rank, then the ranged ones by rank and level. Nobody waits more than three seconds.
 - A soldier that ends up trapped somewhere it can't get out of tells you, and reminds you every two
   minutes until you get it out.
+- Patrol routes. Craft Patrol Orders (paper, an ink sac and a feather) and lay out a route for
+  your soldiers to walk, over and over, to guard a town, a wall or a road:
+  - Right-click to start recording, walk the route yourself, and right-click again to finish.
+    Everything you do is noted: walking, running, sneaking, jumping and standing still. Your
+    soldiers walk it the same way, running where you ran and creeping crouched where you sneaked,
+    and wherever you stood still for a second or more they stop for as long as you did and watch
+    the way you faced.
+  - Or mark it out by hand: right-click a block for a waypoint, or sneak and right-click one for a
+    guard post, where soldiers stop for a while (5 seconds by default) and watch the way you were
+    facing. Right-click a block while recording to mark a stop where you stand. Recording and
+    waypoints can be mixed on one route.
+  - Sneak and right-click the air to open the route screen: name the route, choose what happens at
+    the end (start again, turn back, or stay there), when soldiers are on duty (always, by day or
+    by night; off duty they stand guard at the start), how long guard posts last, and undo the last
+    point or clear the route.
+  - Hold the orders to see the route drawn on the ground: gold where soldiers walk, orange where
+    they run, blue where they sneak, with the start, stops and jumps marked.
+  - Right-click one of your soldiers with the orders to give it the route, or hold the orders and
+    use Walk route on the command wheel to give it to everyone you choose. On a loop they spread
+    out evenly along it so the whole round is covered; otherwise they set off in file.
+  - Soldiers on a route fight anything that comes near, then pick the route up again where they
+    left it. If something blocks the way for good, they tell you.
 - Attack an area. Aim the Attack order at the ground and a red circle shows the area. Hostile mobs
   inside it are attacked first, then your soldiers go back to fighting whatever they see.
 - The inventory screen stays open while the recruit walks away from you.
@@ -219,6 +320,7 @@ expect things to change between versions.
 | `/recruits group rename <group> <name>` / `delete <group>` | Renames or deletes a group (its soldiers stay in your army) |
 | `/recruits group list` | Lists your groups and how many of each are nearby |
 | `/recruits list` | Lists your recruits nearby with their health, food and orders |
+| `/recruits units` | Shows your chain of command: every leader, its unit and the soldiers under it |
 | `/recruits spawn <class> [count] [hired]` | Operators only. Spawns recruits, like `/recruits spawn villagerarmy:bowman 3 true` |
 | `/recruits rank <rank>` | Operators only. Sets the rank of the recruit you're looking at, like `/recruits rank sergeant` |
 
@@ -226,7 +328,14 @@ expect things to change between versions.
 
 Everything is in `config/villagerarmy-common.toml`: hiring costs, how big your army can get, village
 spawning, movement (roam radius, leash, how far soldiers holding a post go after threats), friendly fire and command range (96 blocks for most orders, 192 for Follow me, so you can call in
-soldiers you left behind).
+soldiers you left behind). `keepSoldiersActive` (on) keeps
+performance mods like ServerCore from slowing down soldiers that are far from you. Under `promotion`, `seniorPromotionsNeedApproval` (on) makes you approve
+promotions to Sergeant First Class and up, `promotionsNeedApproval` (off) makes you approve every
+promotion, and `warrantOfficers` turns warrant officers on or off. Each of the extra promotion
+requirements can be turned off on its own: `requireBattles`, `requireTraining`, `requireLeadership`,
+`requireAwards`, `requireDangerousKills`, `requireRecentForm` and `requireCleanRecord`. Under `army`,
+`orderRelay` and `rankAbilities` turn the chain of command's order passing and the rank bonuses on or
+off.
 
 ## Making your own recruit classes
 

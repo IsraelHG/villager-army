@@ -151,6 +151,7 @@ public final class BattleTracker {
         if (recruit.isAlliedTo(victim)) return;
         record(recruit, Achievement.KILL, 1.0F);
         record(recruit, Achievement.STRONG_FOE, victim.getMaxHealth() / 20.0F);
+        if (com.villagerarmy.registry.ModTags.isDangerous(victim)) record(recruit, Achievement.DANGEROUS_FOE, 1.0F);
         Battle battle = recruit.getOwnerUUID() == null ? null : BATTLES.get(recruit.getOwnerUUID());
         if (battle != null) {
             battle.enemiesDown++;

@@ -13,7 +13,9 @@ public enum MovementMode {
     /** Follows and guards another creature. */
     PROTECT,
     /** Walks a loop around a point, stopping now and then to keep watch. */
-    PATROL;
+    PATROL,
+    /** Walks a patrol route from Patrol Orders: recorded or marked out by its commander. */
+    ROUTE;
 
     /** The mode with this id, or Follow if the id is unknown. */
     public static MovementMode byId(int id) {

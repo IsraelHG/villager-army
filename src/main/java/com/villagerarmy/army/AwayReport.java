@@ -203,7 +203,7 @@ public final class AwayReport {
             reporter.getChatter().queueReport(line("report.self_brag." + tierName(reporter.getRank()), SELF_BRAGS, reporter,
                     title, "", "", "", "", whole(byDamage ? star.damage : star.kills)), t, null);
             List<RecruitEntity> lower = near.stream().filter(r -> r != reporter
-                    && r.getRank().ordinal() <= reporter.getRank().ordinal()).toList();
+                    && r.getRank().seniority() <= reporter.getRank().seniority()).toList();
             if (lower.isEmpty()) return;
             RecruitEntity heckler = lower.get(reporter.getRandom().nextInt(lower.size()));
             RecruitChatter.Relation relation = upOrPeer(heckler, reporter);

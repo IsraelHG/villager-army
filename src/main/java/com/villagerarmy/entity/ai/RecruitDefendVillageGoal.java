@@ -34,7 +34,8 @@ public class RecruitDefendVillageGoal extends TargetGoal {
 
     @Override
     public boolean canUse() {
-        if (recruit.isHired()) return false;
+        // Hired soldiers only defend villagers under a Lieutenant Colonel or above.
+        if (recruit.isHired() && !com.villagerarmy.army.RankAbilities.defendsVillagers(recruit)) return false;
         // A look around every few checks is plenty, and keeps big villages cheap.
         if (--scanCooldown > 0) return false;
         scanCooldown = 5;
@@ -46,6 +47,8 @@ public class RecruitDefendVillageGoal extends TargetGoal {
             if (culprit == null || !culprit.isAlive() || culprit == recruit) continue;
             if (victim.tickCount - victim.getLastHurtByMobTimestamp() > MEMORY_TICKS) continue;
             if (culprit instanceof Player player && (player.isCreative() || player.isSpectator())) continue;
+            // A hired soldier goes after monsters, never players or other soldiers.
+            if (recruit.isHired() && (culprit instanceof Player || culprit instanceof RecruitEntity)) continue;
             if (isVillageFolk(culprit) || !recruit.canAttack(culprit)) continue;
             if (!canAttack(culprit, TargetingConditions.forCombat().ignoreLineOfSight())) continue;
             attacker = culprit;

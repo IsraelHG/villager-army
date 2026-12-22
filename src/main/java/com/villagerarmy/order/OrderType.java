@@ -18,6 +18,7 @@ public enum OrderType {
     WANDER(OrderCategory.MOVEMENT, Items.OAK_SAPLING, Aim.NONE),
     HOLD(OrderCategory.MOVEMENT, Items.ARMOR_STAND, Aim.NONE),
     PATROL(OrderCategory.MOVEMENT, Items.SPYGLASS, Aim.NONE),
+    ROUTE(OrderCategory.MOVEMENT, Items.MAP, Aim.NONE),
     FORWARD(OrderCategory.MOVEMENT, Items.FEATHER, Aim.NONE),
     BACKWARD(OrderCategory.MOVEMENT, Items.LEATHER_BOOTS, Aim.NONE),
     BACK_TO_POSITION(OrderCategory.MOVEMENT, Items.RECOVERY_COMPASS, Aim.NONE),

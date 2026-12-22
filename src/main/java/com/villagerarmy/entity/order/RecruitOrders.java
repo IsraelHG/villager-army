@@ -1,5 +1,6 @@
 package com.villagerarmy.entity.order;
 
+import com.villagerarmy.patrol.PatrolRoute;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
@@ -29,6 +30,13 @@ public class RecruitOrders {
     /** An Attack order on an area: cleared first, until it's empty or the order runs out. Not saved. */
     @Nullable private BlockPos attackArea;
     private long attackAreaUntil;
+    private double attackAreaRadius = com.villagerarmy.order.OrderService.ATTACK_AREA_RADIUS;
+    /** The patrol route being walked, with the point it is heading for and which way it is going. */
+    @Nullable private PatrolRoute route;
+    private int routeIndex;
+    private int routeDirection = 1;
+    /** Ticks to wait before setting off, so soldiers sent together walk the route in file. Not saved. */
+    private int routeDelay;
 
     /** The area to clear, if the order is still standing at {@code gameTime}. */
     @Nullable
@@ -41,7 +49,39 @@ public class RecruitOrders {
     public void setAttackArea(@Nullable BlockPos pos, long until) {
         attackArea = pos == null ? null : pos.immutable();
         attackAreaUntil = until;
+        attackAreaRadius = com.villagerarmy.order.OrderService.ATTACK_AREA_RADIUS;
     }
+
+    /** Like {@link #setAttackArea(BlockPos, long)}, over a wider or narrower area. */
+    public void setAttackArea(@Nullable BlockPos pos, long until, double radius) {
+        setAttackArea(pos, until);
+        attackAreaRadius = radius;
+    }
+
+    /** How far from its center the area attack reaches. */
+    public double attackAreaRadius() {
+        return attackAreaRadius;
+    }
+
+    /** The patrol route it walks, or null. */
+    @Nullable public PatrolRoute route() { return route; }
+
+    /** Sets the route, the point to head for first and a delay before setting off; a null route clears it. */
+    public void setRoute(@Nullable PatrolRoute route, int start, int delay) {
+        this.route = route;
+        routeIndex = route == null || route.isEmpty() ? 0 : Math.floorMod(start, route.size());
+        routeDirection = 1;
+        routeDelay = Math.max(0, delay);
+    }
+
+    /** The point on the route it is heading for. */
+    public int routeIndex() { return routeIndex; }
+    public void setRouteIndex(int index) { routeIndex = route == null || route.isEmpty() ? 0 : Math.floorMod(index, route.size()); }
+    /** 1 forwards along the route, -1 on the way back. */
+    public int routeDirection() { return routeDirection; }
+    public void setRouteDirection(int direction) { routeDirection = direction < 0 ? -1 : 1; }
+    public int routeDelay() { return routeDelay; }
+    public void setRouteDelay(int ticks) { routeDelay = Math.max(0, ticks); }
 
     /** Whether the recruit was ordered to mount. */
     public boolean mountOrdered() { return mountOrdered; }
@@ -126,6 +166,11 @@ public class RecruitOrders {
         tag.putBoolean("ShieldsUp", shieldsUp);
         tag.putBoolean("RoamWhenIdle", roamWhenIdle);
         tag.putBoolean("MountOrdered", mountOrdered);
+        if (route != null) {
+            tag.put("Route", route.save());
+            tag.putInt("RouteIndex", routeIndex);
+            tag.putInt("RouteDirection", routeDirection);
+        }
         return tag;
     }
 
@@ -145,6 +190,13 @@ public class RecruitOrders {
         shieldsUp = tag.getBoolean("ShieldsUp");
         roamWhenIdle = !tag.contains("RoamWhenIdle") || tag.getBoolean("RoamWhenIdle");
         mountOrdered = tag.getBoolean("MountOrdered");
+        route = tag.contains("Route") ? PatrolRoute.from(tag.getCompound("Route")) : null;
+        routeIndex = 0;
+        routeDirection = 1;
+        if (route != null) {
+            setRouteIndex(tag.getInt("RouteIndex"));
+            setRouteDirection(tag.getInt("RouteDirection"));
+        }
     }
 
     private static void putPos(CompoundTag tag, String key, @Nullable BlockPos pos) {

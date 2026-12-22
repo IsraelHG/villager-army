@@ -9,6 +9,11 @@ import net.minecraft.client.Minecraft;
 public final class ClientPackets {
     private ClientPackets() {}
 
+    /** Opens the route screen of the Patrol Orders in {@code hand}. */
+    public static void openPatrolOrders(net.minecraft.world.InteractionHand hand) {
+        Minecraft.getInstance().setScreen(new com.villagerarmy.client.screen.PatrolOrdersScreen(hand));
+    }
+
     /** Opens the hire screen for the recruit the packet names, if it is still loaded. */
     public static void openHireScreen(OpenHireScreenPacket packet) {
         Minecraft mc = Minecraft.getInstance();

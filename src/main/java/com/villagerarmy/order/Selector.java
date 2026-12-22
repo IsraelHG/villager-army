@@ -21,6 +21,11 @@ public final class Selector {
     public static final int RANGED = UnitType.COUNT + 2;
     /** Selectors below this are built in. */
     public static final int BUILT_IN = RANGED + 1;
+    /**
+     * The unit led by one soldier, picked by looking at it on the command wheel. The order carries
+     * the leader, so this alone matches no one (see {@link com.villagerarmy.order.OrderService#executeForUnit}).
+     */
+    public static final int LEADER_UNIT = 99;
     /** Custom groups are numbered from here up. */
     public static final int CUSTOM_BASE = 100;
 
@@ -43,12 +48,13 @@ public final class Selector {
 
     /** Whether the selector is everyone, a unit type, melee, ranged or a custom group. */
     public static boolean isValid(int selector) {
-        return selector >= 0 && selector < BUILT_IN || isCustom(selector);
+        return selector >= 0 && selector < BUILT_IN || selector == LEADER_UNIT || isCustom(selector);
     }
 
     /** Whether a recruit answers to the selector. */
     public static boolean matches(RecruitEntity recruit, int selector) {
         if (selector == ALL) return true;
+        if (selector == LEADER_UNIT) return false;
         if (selector == MELEE) return !recruit.usesQuiver();
         if (selector == RANGED) return recruit.usesQuiver();
         if (isCustom(selector)) return recruit.getCustomGroup() == groupOf(selector);

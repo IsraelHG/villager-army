@@ -6,6 +6,86 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
+Ranks were in 1.0.0, but they didn't mean enough. Soldiers climbed too quickly, and apart from
+better gear and a few more hearts, a Sergeant wasn't much different from a Private. Now a rank has to be
+earned, and it comes with something to do: leaders have units, pass on your orders and make the soldiers
+under them better.
+
+The other big addition is patrol routes. I wanted guards for a town who walk the walls the way I would,
+so you can record your own walk and hand it to them.
+
+### Ranks
+- Warrant officers, Warrant Officer 1 (W-1) to Chief Warrant Officer 5 (W-5). A Sergeant or higher
+  with two skills in its specialty can be appointed one. They lead no unit, keep their specialty,
+  hold three skills, and their skills grow 15% stronger per warrant grade.
+- Generals: Brigadier General (O-7), Major General (O-8), Lieutenant General (O-9) and General
+  (O-10), one of each, for armies of 150 soldiers and more.
+- New insignia for all nine ranks.
+- `promotionsNeedApproval` config option: the board only tells you who is ready, and you promote
+  them yourself.
+- `warrantOfficers` config option.
+- Demoting a Warrant Officer 1 or Second Lieutenant makes it a Sergeant First Class.
+
+### Specialties and skills
+- Eight specialties (Infantry, Marksman, Medic, Scout, Quartermaster, Signal, Cavalry, Engineer)
+  with three skills each, 24 in all.
+- Skill slots come with rank: one at Private First Class, two from Specialist up and for officers,
+  three for warrant officers. A second specialty from Specialist up, with one skill from it.
+- A training screen, opened from the soldier's screen, to pick specialties and learn or forget
+  skills. Soldiers tell you when they have a slot to fill.
+
+### Chain of command
+- Soldiers sort themselves into fire teams, squads, platoons, companies, battalions and brigades by
+  rank, with platoon sergeants, first sergeants and sergeants major beside their officers.
+- Leaders pass orders on to their soldiers beyond your command range (`orderRelay` config option).
+- The command wheel offers the unit of the leader you're looking at.
+- When a leader falls, the next in line takes command.
+- `/recruits units` shows the whole chain of command.
+
+### Promotions
+- Promotion is much harder: about three times the merit and twice the time in service and at the
+  rank below, for every rank.
+- Merit alone only makes for a longer wait, so there are new requirements on top: battles fought, every
+  skill slot filled, days spent leading a unit, battle awards, dangerous enemies killed, recent form,
+  and a clean record (no demotion in the last 10 days, fewer than 3 soldiers lost under its command
+  this week). Each can be turned off in the config.
+- New achievement: killing a dangerous enemy (5 merit). The `villagerarmy:dangerous_enemies` entity
+  tag lists them, and anything hostile with 80 or more health counts too.
+- Promotions to Sergeant First Class and above, and every warrant and commission, wait for your
+  approval (`seniorPromotionsNeedApproval`).
+- The service record on the soldier's screen shows the whole checklist for the next rank, including
+  a warrant or commission it has earned.
+- Merit above 32,767 now shows correctly on the soldier's screen.
+
+### Patrol routes
+- Patrol Orders (paper, an ink sac and a feather): record your own walk, running, sneaking, jumping
+  and stops included, or mark waypoints and guard posts block by block.
+- Soldiers walk the route the way you did, crouching where you sneaked and stopping to keep watch
+  where you stopped. They fight anything that comes near and then pick the route up again.
+- Routes loop, go there and back, or end with the soldier holding the last point, and can be
+  walked always, by day or by night, with soldiers standing guard at the start off shift.
+- The route screen names a route and changes its settings; holding the orders draws it on the
+  ground.
+- Walk route on the command wheel gives the route to several soldiers at once, spread out along a
+  loop or in file.
+
+### Rank abilities
+- Each rank brings something to the soldiers under it: a Corporal's fire team hits harder, a
+  Sergeant rallies the wounded, a Staff Sergeant's squad fights as one, a Sergeant Major's soldiers
+  take less damage, a Major widens area attacks, a General strengthens the whole army, and more
+  (`rankAbilities` config option).
+
+### Dialogue
+- Over 450 new lines: every new rank leads, arrives and answers in its own voice, and soldiers
+  rally, heal, mend, sound the horn, take command, talk about their training and report from patrol.
+
+### Fixes
+- Soldiers no longer stutter when you're a few chunks away in packs with ServerCore, which slows distant
+  mobs down to one update a second. Hired soldiers and their mounts always run at full speed now
+  (`keepSoldiersActive`).
+
 ## [1.0.0] - 2026-12-20
 
 First release.

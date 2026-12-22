@@ -13,7 +13,7 @@ import java.util.Optional;
  * and servers running different versions refuse to connect instead of misreading each other.
  */
 public final class ModNetwork {
-    private static final String VERSION = "1";
+    private static final String VERSION = "2";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(VillagerArmy.MODID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
@@ -41,5 +41,7 @@ public final class ModNetwork {
                 RecruitSpeechPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(id++, GroupManagePacket.class, GroupManagePacket::encode, GroupManagePacket::decode,
                 GroupManagePacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, PatrolOrdersPacket.class, PatrolOrdersPacket::encode, PatrolOrdersPacket::decode,
+                PatrolOrdersPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 }

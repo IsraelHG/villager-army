@@ -17,6 +17,7 @@ import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 import java.util.List;
@@ -45,6 +46,12 @@ public class RecruitRenderer extends HumanoidMobRenderer<RecruitEntity, RecruitM
     @Override
     public ResourceLocation getTextureLocation(RecruitEntity entity) {
         return BASE;
+    }
+
+    /** Crouched soldiers sit a little lower, like a sneaking player. */
+    @Override
+    public Vec3 getRenderOffset(RecruitEntity entity, float partialTick) {
+        return entity.isCrouching() ? new Vec3(0.0D, -0.125D, 0.0D) : super.getRenderOffset(entity, partialTick);
     }
 
     @Override

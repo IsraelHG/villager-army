@@ -29,6 +29,7 @@ public final class Config {
     public static final ForgeConfigSpec.IntValue ROAM_RADIUS;
     public static final ForgeConfigSpec.IntValue PATROL_RADIUS;
     public static final ForgeConfigSpec.IntValue LEASH_DISTANCE;
+    public static final ForgeConfigSpec.BooleanValue KEEP_SOLDIERS_ACTIVE;
 
     // Recruits
     public static final ForgeConfigSpec.ConfigValue<String> OWNER_TITLE;
@@ -48,6 +49,20 @@ public final class Config {
 
     // Promotion
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> ACHIEVEMENT_WEIGHTS;
+    public static final ForgeConfigSpec.BooleanValue PROMOTIONS_NEED_APPROVAL;
+    public static final ForgeConfigSpec.BooleanValue WARRANT_OFFICERS;
+    public static final ForgeConfigSpec.BooleanValue SENIOR_APPROVAL;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_BATTLES;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_TRAINING;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_LEADERSHIP;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_AWARDS;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_DANGEROUS_KILLS;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_RECENT_FORM;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_CLEAN_RECORD;
+
+    // Army
+    public static final ForgeConfigSpec.BooleanValue ORDER_RELAY;
+    public static final ForgeConfigSpec.BooleanValue RANK_ABILITIES;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -86,6 +101,10 @@ public final class Config {
         HOLD_RANGE = b.comment("How far from its post a recruit holding a position goes after threats. It walks back once",
                         "the fight is over. Never more than leashDistance.")
                 .defineInRange("holdRange", 16, 0, 96);
+        KEEP_SOLDIERS_ACTIVE = b.comment("Some performance mods (ServerCore, for one) slow mobs far from every player down to one update a",
+                        "second, which makes distant soldiers stutter. On, hired soldiers and their mounts always run at",
+                        "full speed. Off, those mods may slow them down. Takes effect when a soldier is loaded.")
+                .define("keepSoldiersActive", true);
         b.pop();
 
         b.push("recruits");
@@ -124,6 +143,39 @@ public final class Config {
                         "time (a kill, a critical hit); damage counts each point of damage dealt. Some have a cap per battle.",
                         "Leave an achievement out to use its default. Set one to 0 to stop it counting.")
                 .defineList("achievementWeights", Achievement.defaultWeights(), Achievement::isValidEntry);
+        PROMOTIONS_NEED_APPROVAL = b.comment("The promotion board only tells you who is ready, and you promote them yourself from their screen.",
+                        "Off: the board promotes soldiers on its own as they earn it.")
+                .define("promotionsNeedApproval", false);
+        WARRANT_OFFICERS = b.comment("Sergeants and above with two skills in their specialty can be appointed warrant officers.")
+                .define("warrantOfficers", true);
+        SENIOR_APPROVAL = b.comment("Promotions to Sergeant First Class and above, and every warrant and commission, wait for you:",
+                        "the board tells you who is ready and you promote them yourself. Lower ranks stay automatic.")
+                .define("seniorPromotionsNeedApproval", true);
+        REQUIRE_BATTLES = b.comment("Each rank needs a number of battles fought.")
+                .define("requireBattles", true);
+        REQUIRE_TRAINING = b.comment("A soldier with an empty skill slot can't be promoted.")
+                .define("requireTraining", true);
+        REQUIRE_LEADERSHIP = b.comment("Leadership ranks from Sergeant up need days spent leading a unit.")
+                .define("requireLeadership", true);
+        REQUIRE_AWARDS = b.comment("Higher ranks need battle awards (most kills, most damage, most crits, bodyguard).")
+                .define("requireAwards", true);
+        REQUIRE_DANGEROUS_KILLS = b.comment("Senior ranks need kills of dangerous enemies: the villagerarmy:dangerous_enemies tag,",
+                        "or anything hostile with 80 or more health.")
+                .define("requireDangerousKills", true);
+        REQUIRE_RECENT_FORM = b.comment("A soldier must have earned merit lately (its form) to be promoted, so idle soldiers don't coast up.")
+                .define("requireRecentForm", true);
+        REQUIRE_CLEAN_RECORD = b.comment("A demoted soldier waits 10 days before its next promotion, and a leader who lost 3 or more",
+                        "soldiers in the last 7 days waits for its next leadership rank.")
+                .define("requireCleanRecord", true);
+        b.pop();
+
+        b.push("army");
+        ORDER_RELAY = b.comment("Leaders pass your orders down the chain of command to soldiers beyond commandRadius:",
+                        "NCOs 24 blocks, officers 32, a Colonel 64, signallers with Relay 48 to everyone.")
+                .define("orderRelay", true);
+        RANK_ABILITIES = b.comment("Ranks give bonuses to the soldiers under them, like a Sergeant's rally or a General's",
+                        "army-wide damage bonus. Off: ranks only lead and talk.")
+                .define("rankAbilities", true);
         b.pop();
 
         SPEC = b.build();

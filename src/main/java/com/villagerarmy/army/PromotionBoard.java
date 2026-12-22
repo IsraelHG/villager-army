@@ -26,14 +26,19 @@ import java.util.UUID;
 
 /**
  * Decides promotions. Once a minute it sits for every online player's army and, best form first,
- * looks at each soldier who has earned the next rank (merit, time in service, time in grade):
+ * looks at each soldier who has earned the next rank (everything {@link PromotionRequirements} lists):
  * <ul>
  *   <li>if the army has a free slot at that rank, the soldier is promoted;</li>
  *   <li>if not, but the soldier's form clearly beats the worst form among those holding that rank,
  *       the two swap: the one who was outperformed steps down a rank and the challenger takes it.</li>
  * </ul>
+ * A Sergeant or above with two skills in its specialty can be appointed a warrant officer, and one
+ * with the record for it commissioned; a commission comes first. For ranks that need the commander's
+ * approval (senior ranks by default, or all of them with {@code promotionsNeedApproval}), the board only
+ * tells the commander who is ready, and nobody takes such a rank by outperforming its holder.
+ * <p>
  * Each soldier changes rank at most once per sitting. The commander can also promote a soldier
- * personally (with half the merit, but the same time and slot rules) or demote one, from its screen.
+ * personally (with half the merit, but every other requirement and the slot rules) or demote one, from its screen.
  */
 @Mod.EventBusSubscriber(modid = VillagerArmy.MODID)
 public final class PromotionBoard {
@@ -44,9 +49,11 @@ public final class PromotionBoard {
     static final float OUTPERFORM_MARGIN = 20.0F;
     /** A commander's own pick needs only this share of the merit. */
     static final float COMMANDER_MERIT_SHARE = 0.5F;
+    /** Skills in its first specialty a soldier needs to be appointed a warrant officer. */
+    public static final int WARRANT_SKILLS = 2;
 
     /** Why a soldier can't move up yet. */
-    public enum Hold { NONE, TOP, MERIT, LEVEL, SERVICE, GRADE, NO_SLOT }
+    public enum Hold { NONE, TOP, MERIT, LEVEL, SERVICE, GRADE, BATTLES, TRAINING, LEADERSHIP, AWARDS, DANGEROUS, FORM, RECORD, NO_SLOT }
 
     private PromotionBoard() {}
 
@@ -90,7 +97,9 @@ public final class PromotionBoard {
             if (changed.contains(candidate.getUUID())) continue;
             Rank next = targetOf(candidate, army, now, 1.0F);
             Hold hold = check(candidate, army, now, 1.0F);
-            if (hold == Hold.NONE) {
+            if (next != null && PromotionRequirements.needsApproval(next)) {
+                if (hold == Hold.NONE) announceReady(candidate, next);
+            } else if (hold == Hold.NONE) {
                 promote(candidate, next, null);
                 changed.add(candidate.getUUID());
             } else if (hold == Hold.NO_SLOT) {
@@ -104,6 +113,22 @@ public final class PromotionBoard {
                 }
             }
         }
+    }
+
+    /** Who has been announced as ready, and for which rank, so the commander hears it once. */
+    private static final java.util.Map<UUID, Rank> ANNOUNCED = new java.util.HashMap<>();
+
+    /**
+     * For a rank that waits for the commander (see {@link PromotionRequirements#needsApproval}), the
+     * board only tells the commander, once, that the soldier has earned it; the commander makes the
+     * promotion from the soldier's screen.
+     */
+    static void announceReady(RecruitEntity candidate, Rank next) {
+        if (ANNOUNCED.get(candidate.getUUID()) == next) return;
+        if (ANNOUNCED.size() > 4096) ANNOUNCED.clear();
+        ANNOUNCED.put(candidate.getUUID(), next);
+        tellOwner(candidate, Component.translatable("message.villagerarmy.ready", candidate.getBaseName(),
+                rankName(next), next.payGradeLabel()).withStyle(ChatFormatting.GOLD));
     }
 
     /**
@@ -121,26 +146,29 @@ public final class PromotionBoard {
      * The rank a soldier is up for: a commission, for a Sergeant or above who has earned one outright,
      * otherwise the next rank on its ladder (or the commission, once the enlisted ranks run out).
      */
-    
-    /**
-     * The rank this soldier would be promoted to: Second Lieutenant if it can be commissioned,
-     * otherwise the next enlisted or officer rank.
-     */
     public static Rank targetOf(RecruitEntity soldier, ArmyData army, long now, float meritShare) {
         Rank rank = soldier.getRank();
         if (rank.canBeCommissioned()
                 && checkFor(soldier, Rank.SECOND_LIEUTENANT, army, now, meritShare) == Hold.NONE) {
             return Rank.SECOND_LIEUTENANT;
         }
+        if (canBeAppointedWarrant(soldier)
+                && checkFor(soldier, Rank.WARRANT_OFFICER_1, army, now, meritShare) == Hold.NONE) {
+            return Rank.WARRANT_OFFICER_1;
+        }
         return rank.displayNext();
     }
 
+    /** A Sergeant or above with two skills in its first specialty may be appointed a warrant officer. */
+    public static boolean canBeAppointedWarrant(RecruitEntity soldier) {
+        if (!com.villagerarmy.Config.WARRANT_OFFICERS.get() || !soldier.getRank().canBeAppointedWarrant()) return false;
+        com.villagerarmy.entity.skill.Training training = soldier.getTraining();
+        return training.skillsIn(training.primary()) >= WARRANT_SKILLS;
+    }
+
     private static Hold checkFor(RecruitEntity soldier, Rank next, ArmyData army, long now, float meritShare) {
-        ServiceRecord record = soldier.getServiceRecord();
-        if (record.merit() < next.meritRequired() * meritShare) return Hold.MERIT;
-        if (soldier.getExperienceLevel() < next.levelRequired()) return Hold.LEVEL;
-        if (record.daysInService(now) < next.daysInServiceRequired()) return Hold.SERVICE;
-        if (record.daysInGrade(now) < next.daysInGradeRequired()) return Hold.GRADE;
+        PromotionRequirements.Check unmet = PromotionRequirements.firstUnmet(PromotionRequirements.of(soldier, next, now, meritShare));
+        if (unmet != null) return unmet.kind().hold();
         UUID owner = soldier.getOwnerUUID();
         if (owner == null || !army.hasSlot(owner, next)) return Hold.NO_SLOT;
         return Hold.NONE;
@@ -185,6 +213,7 @@ public final class PromotionBoard {
     static void demote(RecruitEntity soldier, Rank rank, @Nullable RecruitEntity challenger) {
         Rank old = soldier.getRank();
         soldier.setRank(rank);
+        soldier.getServiceRecord().onDemoted(ServiceRecord.clock(soldier.level()));
         soldier.getChatter().sayNow(com.villagerarmy.entity.RecruitChatter.Topic.DEMOTED);
         if (challenger != null) {
             tellOwner(soldier, Component.translatable("message.villagerarmy.outperformed", challenger.getBaseName(),
@@ -224,6 +253,7 @@ public final class PromotionBoard {
                     next.daysInServiceRequired(), rankName(next), record.daysInService(now));
             case GRADE -> Component.translatable("message.villagerarmy.promote.grade", name,
                     next.daysInGradeRequired(), rankName(soldier.getRank()), record.daysInGrade(now));
+            case BATTLES, TRAINING, LEADERSHIP, AWARDS, DANGEROUS, FORM, RECORD -> unmetReason(soldier, next, now);
             case NO_SLOT -> Component.translatable("message.villagerarmy.promote.slot", rankName(next),
                     army.armySize(player.getUUID()), next.slots(army.armySize(player.getUUID())));
         };
@@ -235,10 +265,19 @@ public final class PromotionBoard {
         return true;
     }
 
+    /** "Harold isn't ready for Sergeant: Battles fought 4/12", from the first requirement not met. */
+    private static Component unmetReason(RecruitEntity soldier, Rank next, long now) {
+        PromotionRequirements.Check unmet = PromotionRequirements.firstUnmet(
+                PromotionRequirements.of(soldier, next, now, COMMANDER_MERIT_SHARE));
+        Component detail = unmet == null ? Component.empty()
+                : Component.translatable(unmet.kind().translationKey(), unmet.have(), unmet.need());
+        return Component.translatable("message.villagerarmy.promote.unmet", soldier.getBaseName(), rankName(next), detail);
+    }
+
     /** The commander demotes a soldier one rank. */
     public static boolean commanderDemote(ServerPlayer player, RecruitEntity soldier) {
         if (!soldier.isOwnedBy(player)) return false;
-        Rank lower = soldier.getRank().previous();
+        Rank lower = soldier.getRank().demotion();
         if (lower == null) {
             player.sendSystemMessage(Component.translatable("message.villagerarmy.demote.bottom", soldier.getBaseName())
                     .withStyle(ChatFormatting.RED));

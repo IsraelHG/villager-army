@@ -40,7 +40,7 @@ public class RecruitAttackAreaGoal extends Goal {
         scanCooldown = 5;
         Vec3 area = area();
         if (area == null || !recruit.isHired()) return false;
-        target = OrderService.enemiesInArea(recruit.level(), area).stream()
+        target = OrderService.enemiesInArea(recruit.level(), area, recruit.getOrders().attackAreaRadius()).stream()
                 .filter(recruit::canAttack)
                 .min(Comparator.comparingDouble(recruit::distanceToSqr))
                 .orElse(null);
@@ -56,7 +56,7 @@ public class RecruitAttackAreaGoal extends Goal {
     public boolean canContinueToUse() {
         Vec3 area = area();
         if (area == null || target == null || !target.isAlive() || recruit.getTarget() != target) return false;
-        double reach = OrderService.ATTACK_AREA_RADIUS + 4.0D;
+        double reach = recruit.getOrders().attackAreaRadius() + 4.0D;
         return target.position().distanceToSqr(area.x, target.getY(), area.z) <= reach * reach;
     }
 

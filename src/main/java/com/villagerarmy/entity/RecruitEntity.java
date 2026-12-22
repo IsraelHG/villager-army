@@ -6,6 +6,11 @@ import com.villagerarmy.data.RecruitClass;
 import com.villagerarmy.data.RecruitClassManager;
 import com.villagerarmy.army.ArmyData;
 import com.villagerarmy.army.BattleTracker;
+import com.villagerarmy.army.ChainOfCommand;
+import com.villagerarmy.army.RankAbilities;
+import com.villagerarmy.compat.ActivationRange;
+import com.villagerarmy.entity.skill.SkillEffects;
+import com.villagerarmy.entity.skill.Training;
 import com.villagerarmy.entity.ai.GapLeaper;
 import com.villagerarmy.entity.ai.RecruitAttackAreaGoal;
 import com.villagerarmy.entity.ai.LadderClimber;
@@ -26,6 +31,7 @@ import com.villagerarmy.entity.ai.RecruitProtectTargetGoal;
 import com.villagerarmy.entity.ai.RecruitRestGoal;
 import com.villagerarmy.entity.ai.RecruitPatrolGoal;
 import com.villagerarmy.entity.ai.RecruitRoamGoal;
+import com.villagerarmy.entity.ai.RecruitRouteGoal;
 import com.villagerarmy.entity.ai.RecruitUpkeepGoal;
 import com.villagerarmy.entity.ai.RecruitVillageLifeGoal;
 import com.villagerarmy.entity.ai.FileDiscipline;
@@ -35,6 +41,8 @@ import com.villagerarmy.entity.order.RecruitOrders;
 import com.villagerarmy.entity.order.Stance;
 import com.villagerarmy.entity.trait.RecruitStats;
 import com.villagerarmy.hiring.HiringService;
+import com.villagerarmy.item.PatrolOrdersItem;
+import com.villagerarmy.patrol.PatrolRoute;
 import com.villagerarmy.menu.RecruitMenu;
 import com.villagerarmy.network.ModNetwork;
 import com.villagerarmy.network.RecruitSpeechPacket;
@@ -75,6 +83,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -154,6 +163,14 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> CLASS_ID =
             SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.STRING);
+    /** Specialties and skills, packed (see {@link Training}). */
+    private static final EntityDataAccessor<Integer> TRAINING =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.INT);
+    /** The soldier's unit, for its screen and the command wheel (see {@link ChainOfCommand#describe}). */
+    private static final EntityDataAccessor<String> UNIT_INFO =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.STRING);
+    /** Skill and rank bonuses on a single swing. */
+    private static final UUID SKILL_BONUS_ID = UUID.fromString("f3a87c21-5d6e-4b19-8c04-7e2b9d1a6f58");
 
     public static final int BACKPACK_SIZE = 9;
     private static final double ORB_PICKUP_RANGE = 1.5D;
@@ -214,6 +231,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     private final WeaponCare weaponCare = new WeaponCare(this);
     private final StuckWatch stuckWatch = new StuckWatch(this);
     private final FileDiscipline fileDiscipline = new FileDiscipline(this);
+    private final SkillEffects skills = new SkillEffects(this);
 
     /** Creates a recruit with its own move control, backpack and helpers. */
     public RecruitEntity(EntityType<? extends RecruitEntity> type, Level level) {
@@ -267,6 +285,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         this.entityData.define(VILLAGER_TYPE, "minecraft:plains");
         this.entityData.define(CLASS_ID, "");
         this.entityData.define(STATS, 0);
+        this.entityData.define(TRAINING, 0);
+        this.entityData.define(UNIT_INFO, "");
     }
 
     @Override
@@ -281,6 +301,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         this.goalSelector.addGoal(5, new RecruitHoldPositionGoal(this));
         this.goalSelector.addGoal(5, new RecruitFollowOwnerGoal(this));
         this.goalSelector.addGoal(5, new RecruitProtectGoal(this));
+        this.goalSelector.addGoal(5, new RecruitRouteGoal(this));
         this.goalSelector.addGoal(6, new RecruitPatrolGoal(this));
         this.goalSelector.addGoal(6, new RecruitRoamGoal(this));
         this.goalSelector.addGoal(6, new RecruitVillageLifeGoal(this));
@@ -431,7 +452,22 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     /** Sets or clears the recruit's owner. */
     public void setOwnerUUID(@Nullable UUID uuid) {
         this.entityData.set(OWNER, Optional.ofNullable(uuid));
+        ActivationRange.update(this);
         refreshName();
+    }
+
+    @Override
+    public boolean startRiding(Entity vehicle, boolean force) {
+        if (!super.startRiding(vehicle, force)) return false;
+        ActivationRange.onMounted(this, vehicle);
+        return true;
+    }
+
+    @Override
+    public void removeVehicle() {
+        Entity vehicle = getVehicle();
+        super.removeVehicle();
+        if (vehicle != null && getVehicle() == null) ActivationRange.onDismounted(this, vehicle);
     }
 
     /** Whether the recruit has an owner. */
@@ -538,6 +574,25 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         orders.setPatrolCenter(center);
         this.entityData.set(MODE, MovementMode.PATROL.ordinal());
         getNavigation().stop();
+    }
+
+    /**
+     * Orders the recruit to walk a patrol route, heading first for point {@code start}, and setting
+     * off after {@code delay} ticks.
+     */
+    public void walkRoute(PatrolRoute route, int start, int delay) {
+        orders.setRoute(route, start, delay);
+        this.entityData.set(MODE, MovementMode.ROUTE.ordinal());
+        getNavigation().stop();
+        getChatter().event(RecruitChatter.Topic.ROUTE_START);
+    }
+
+    /** Crouches or stands up, the way the commander did on a recorded route. */
+    public void setCrouching(boolean crouching) {
+        Pose pose = getPose();
+        if (crouching && pose == Pose.STANDING) setPose(Pose.CROUCHING);
+        else if (!crouching && pose == Pose.CROUCHING) setPose(Pose.STANDING);
+        setShiftKeyDown(crouching);
     }
 
     /** Orders the recruit to hold a post, facing {@code yaw}. */
@@ -652,6 +707,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
                 yield target == null ? null : target.position();
             }
             case PATROL -> orders.patrolCenter() == null ? null : Vec3.atBottomCenterOf(orders.patrolCenter());
+            case ROUTE -> orders.route() == null || orders.route().isEmpty() ? null
+                    : orders.route().get(orders.routeIndex()).position();
         };
     }
 
@@ -660,14 +717,14 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         // An attack order on an area lets recruits go and fight there, wherever their post is.
         BlockPos area = orders.attackArea(this.level().getGameTime());
         if (area != null) {
-            double reach = com.villagerarmy.order.OrderService.ATTACK_AREA_RADIUS + 6.0D;
+            double reach = orders.attackAreaRadius() + 6.0D;
             if (Vec3.atBottomCenterOf(area).distanceToSqr(pos) <= reach * reach) return true;
         }
         Vec3 center = getLeashCenter();
         if (center == null) return true;
         double leash = Config.LEASH_DISTANCE.get();
         // A soldier holding a position only leaves it for threats close to its post.
-        if (getMode() == MovementMode.HOLD) leash = Math.min(leash, Config.HOLD_RANGE.get());
+        if (getMode() == MovementMode.HOLD) leash = com.villagerarmy.army.RankAbilities.holdRange(this);
         return center.distanceToSqr(pos) <= leash * leash;
     }
 
@@ -758,6 +815,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         if (this.level() instanceof ServerLevel server) {
             if (changed) {
                 service.onRankChanged(ServiceRecord.clock(server));
+                setTraining(getTraining().fitTo(rank));
                 // A new rank starts again at level 1.
                 experienceLevel = 1;
                 experienceProgress = 0.0F;
@@ -773,6 +831,31 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             else if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
         }
         refreshName();
+    }
+
+    /** The soldier's specialties and skills. */
+    public Training getTraining() {
+        return new Training(this.entityData.get(TRAINING));
+    }
+
+    /** Replaces the soldier's specialties and skills; the caller has checked the rules. */
+    public void setTraining(Training training) {
+        this.entityData.set(TRAINING, training.packed());
+    }
+
+    /** What its skills do; see {@link SkillEffects}. */
+    public SkillEffects getSkills() {
+        return skills;
+    }
+
+    /** The soldier's unit, packed as text by {@link ChainOfCommand}; empty if it has none. */
+    public String getUnitInfo() {
+        return this.entityData.get(UNIT_INFO);
+    }
+
+    /** Sets the unit description; called by {@link ChainOfCommand}. */
+    public void setUnitInfo(String info) {
+        if (!info.equals(getUnitInfo())) this.entityData.set(UNIT_INFO, info);
     }
 
     /** The leader of the squad this recruit for hire belongs to, or null. Cleared on hiring. */
@@ -829,6 +912,11 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
                         owner != null ? owner.getDisplayName() : Component.translatable("message.villagerarmy.someone")), true);
             }
             return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
+        // Patrol Orders in hand: give it the route.
+        if (player.getItemInHand(hand).getItem() instanceof PatrolOrdersItem) {
+            if (player instanceof ServerPlayer serverPlayer) return PatrolOrdersItem.giveTo(serverPlayer, this, player.getItemInHand(hand));
+            return InteractionResult.SUCCESS;
         }
         // Crouching opens the inventory (see CombatEvents); a plain right-click changes the order.
         if (player.isShiftKeyDown()) {
@@ -1056,12 +1144,22 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
                 && target instanceof LivingEntity;
         AttributeInstance damage = getAttribute(Attributes.ATTACK_DAMAGE);
         if (crit && damage != null) damage.addTransientModifier(CRIT_BONUS);
+        // Skills and the soldier's leaders can make the swing hit harder.
+        float bonus = target instanceof LivingEntity living && !this.level().isClientSide
+                ? skills.meleeMultiplier(living) * RankAbilities.damageDealt(this) : 1.0F;
+        if (bonus != 1.0F && damage != null) {
+            damage.addTransientModifier(new AttributeModifier(SKILL_BONUS_ID, "Skills and leaders", bonus - 1.0F,
+                    AttributeModifier.Operation.MULTIPLY_TOTAL));
+        }
+        float dealt = damage == null ? 0.0F : (float) damage.getValue();
         boolean hit;
         try {
             hit = super.doHurtTarget(target);
         } finally {
             if (crit && damage != null) damage.removeModifier(CRIT_BONUS);
+            if (damage != null) damage.removeModifier(SKILL_BONUS_ID);
         }
+        if (hit && target instanceof LivingEntity living) skills.afterMeleeHit(living, dealt);
         if (hit && crit && this.level() instanceof ServerLevel server) {
             BattleTracker.recordCrit(this);
             server.playSound(null, getX(), getY(), getZ(), SoundEvents.PLAYER_ATTACK_CRIT, getSoundSource(), 1.0F, 1.0F);
@@ -1153,9 +1251,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         // getMobArrow applies Power, Punch and Flame from the bow.
         AbstractArrow arrow = ProjectileUtil.getMobArrow(this, ammo, power);
         if (bow.getItem() instanceof BowItem bowItem) arrow = bowItem.customArrow(arrow);
-        aimAndShoot(arrow, aim, 1.6F, 0.2D, 0.0F);
+        aimAndShoot(arrow, aim, 1.6F * skills.arrowVelocity(), 0.2D, 0.0F);
+        skills.onArrow(arrow);
 
-        if (infinite && ammo.is(Items.ARROW)) {
+        if (infinite && ammo.is(Items.ARROW) || skills.saveArrow()) {
             arrow.pickup = AbstractArrow.Pickup.CREATIVE_ONLY;
         } else {
             arrow.pickup = AbstractArrow.Pickup.ALLOWED;
@@ -1176,17 +1275,20 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         boolean multishot = EnchantmentHelper.getItemEnchantmentLevel(Enchantments.MULTISHOT, crossbow) > 0;
 
         float[] angles = multishot ? new float[]{0.0F, -10.0F, 10.0F} : new float[]{0.0F};
+        // A Thrifty shot costs no bolt, and that bolt can't be picked back up.
+        boolean free = skills.saveArrow();
         for (int i = 0; i < angles.length; i++) {
             AbstractArrow arrow = arrowItem.createArrow(this.level(), ammo, this);
             arrow.setCritArrow(true);
             arrow.setSoundEvent(SoundEvents.CROSSBOW_HIT);
             arrow.setShotFromCrossbow(true);
             if (pierce > 0) arrow.setPierceLevel((byte) pierce);
-            arrow.pickup = i == 0 ? AbstractArrow.Pickup.ALLOWED : AbstractArrow.Pickup.CREATIVE_ONLY;
-            aimAndShoot(arrow, aim, 2.4F, 0.12D, angles[i]);
+            arrow.pickup = i == 0 && !free ? AbstractArrow.Pickup.ALLOWED : AbstractArrow.Pickup.CREATIVE_ONLY;
+            aimAndShoot(arrow, aim, 2.4F * skills.arrowVelocity(), 0.12D, angles[i]);
+            skills.onArrow(arrow);
             this.level().addFreshEntity(arrow);
         }
-        ammo.shrink(1);
+        if (!free) ammo.shrink(1);
         CrossbowItem.setCharged(crossbow, false);
         this.playSound(SoundEvents.CROSSBOW_SHOOT, 1.0F, 1.0F / (getRandom().nextFloat() * 0.4F + 0.8F));
         crossbow.hurtAndBreak(multishot ? 3 : 1, this, e -> e.broadcastBreakEvent(InteractionHand.MAIN_HAND));
@@ -1200,7 +1302,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         double horizontal = Math.sqrt(dx * dx + dz * dz);
         Vec3 dir = new Vec3(dx, dy + horizontal * arc, dz);
         if (yawOffset != 0.0F) dir = dir.yRot((float) Math.toRadians(yawOffset));
-        float inaccuracy = (14 - this.level().getDifficulty().getId() * 4) * getStats().spreadMultiplier();
+        float inaccuracy = (14 - this.level().getDifficulty().getId() * 4) * getStats().spreadMultiplier() * skills.spreadFactor();
         arrow.shoot(dir.x, dir.y, dir.z, velocity, Math.max(0.5F, inaccuracy));
     }
 
@@ -1236,6 +1338,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     public boolean hurt(DamageSource source, float amount) {
         if (!this.level().isClientSide && isFriendlyFire(source)) return false;
         if (isSleeping() && !this.level().isClientSide) stopSleeping();
+        if (!this.level().isClientSide) amount *= skills.incomingMultiplier(source) * RankAbilities.damageTaken(this);
         boolean hurt = super.hurt(source, amount);
         if (hurt) {
             foodData.addExhaustion(0.1F);
@@ -1319,6 +1422,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
      */
     public void giveExperiencePoints(int points) {
         if (points <= 0) return;
+        if (!this.level().isClientSide) points = Math.max(1, Math.round(points * RankAbilities.xpFactor(this)));
         totalExperience = (int) Math.min((long) totalExperience + points, Integer.MAX_VALUE);
         if (experienceLevel >= MAX_LEVEL) {
             experienceProgress = 1.0F;
@@ -1622,6 +1726,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             supplies.tickSecond();
             if (this.tickCount % 60 == 0) refillQuiver();
             weaponCare.tickSecond();
+            skills.tickSecond();
         }
         if (getTarget() != null && getDeltaMovement().horizontalDistanceSqr() > 1.0E-4D) {
             foodData.addExhaustion(0.005F);
@@ -1820,8 +1925,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         if (!this.level().isClientSide && getOwner() instanceof ServerPlayer owner) {
             owner.sendSystemMessage(getCombatTracker().getDeathMessage());
         }
+        skills.release();
         if (this.level() instanceof ServerLevel server && getOwnerUUID() != null) {
             ArmyData.get(server.getServer()).discharge(getOwnerUUID(), getUUID());
+            ChainOfCommand.onDeath(this);
         }
         super.die(source);
     }
@@ -1862,6 +1969,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         tag.put("FoodData", foodData.save());
         if (eatingSlot >= 0) tag.putInt("EatingSlot", eatingSlot);
         tag.put("Stats", getStats().save());
+        tag.putInt("Training", getTraining().packed());
 
         ListTag items = new ListTag();
         for (int i = 0; i < backpack.getContainerSize(); i++) {
@@ -1881,6 +1989,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.entityData.set(OWNER, Optional.ofNullable(tag.hasUUID("Owner") ? tag.getUUID("Owner") : null));
+        ActivationRange.update(this);
         this.entityData.set(MODE, tag.contains("Mode") ? tag.getInt("Mode") : MovementMode.WANDER.ordinal());
         this.entityData.set(STANCE, tag.contains("Stance") ? tag.getInt("Stance") : Stance.DEFENSIVE.ordinal());
         this.entityData.set(RANK, tag.getInt("Rank"));
@@ -1901,6 +2010,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         // Saved mid-meal: the weapon is still in the backpack, and gets drawn again on the next tick.
         this.eatingSlot = tag.contains("EatingSlot") ? tag.getInt("EatingSlot") : -1;
         if (tag.contains("Stats")) setStats(RecruitStats.load(tag.getCompound("Stats")));
+        this.entityData.set(TRAINING, tag.getInt("Training"));
 
         ListTag items = tag.getList("Backpack", Tag.TAG_COMPOUND);
         for (int i = 0; i < items.size(); i++) {

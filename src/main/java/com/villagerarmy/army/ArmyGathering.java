@@ -27,6 +27,7 @@ import java.util.UUID;
  *       group it joins answers;</li>
  *   <li><b>someone is in charge</b>: every so often the highest-ranking soldier of each group says
  *       something a leader of its rank would, and one of the lower ranks answers;</li>
+ *   <li><b>units change</b>: the chain of command is worked out again (see {@link ChainOfCommand});</li>
  *   <li><b>the commander is back</b> after the army fought without them: the highest-ranking soldier
  *       near the commander gives a report (see {@link AwayReport}).</li>
  * </ul>
@@ -73,9 +74,14 @@ public final class ArmyGathering {
 
     private static void look(MinecraftServer server, ServerPlayer player, long now) {
         List<RecruitEntity> soldiers = new ArrayList<>();
+        List<RecruitEntity> hired = new ArrayList<>();
         for (RecruitEntity soldier : PromotionBoard.soldiersOf(server, player.getUUID())) {
-            if (soldier.isHired() && !soldier.isSleeping()) soldiers.add(soldier);
+            if (!soldier.isHired()) continue;
+            hired.add(soldier);
+            if (!soldier.isSleeping()) soldiers.add(soldier);
         }
+        ChainOfCommand.recompute(player.getUUID(), hired);
+        ChainOfCommand.creditLeadership(hired, CHECK_TICKS);
         if (soldiers.isEmpty()) return;
         List<List<RecruitEntity>> groups = together(soldiers);
         Map<UUID, Integer> old = LABELS.getOrDefault(player.getUUID(), Map.of());
@@ -183,7 +189,7 @@ public final class ArmyGathering {
 
     /** Higher rank first, then higher level, then health. */
     public static final Comparator<RecruitEntity> SENIORITY = Comparator
-            .comparingInt((RecruitEntity r) -> r.getRank().ordinal())
+            .comparingInt((RecruitEntity r) -> r.getRank().seniority())
             .thenComparingInt(RecruitEntity::getExperienceLevel)
             .thenComparingDouble(RecruitEntity::getHealth)
             .reversed();
@@ -229,7 +235,7 @@ public final class ArmyGathering {
         RecruitEntity leader = senior(group);
         if (leader == null) return;
         List<RecruitEntity> below = group.stream()
-                .filter(r -> r != leader && r.getRank().ordinal() < leader.getRank().ordinal() && !r.getChatter().isBusy())
+                .filter(r -> r != leader && r.getRank().seniority() < leader.getRank().seniority() && !r.getChatter().isBusy())
                 .toList();
         // Only someone who outranks somebody here is in charge.
         if (below.isEmpty() || leader.getChatter().isBusy()) return;
@@ -247,6 +253,8 @@ public final class ArmyGathering {
 
     /** Forgets everything (tests). */
     public static void reset() {
+        ChainOfCommand.reset();
+        RankAbilities.reset();
         LABELS.clear();
         SINCE.clear();
         NEXT_LEAD.clear();

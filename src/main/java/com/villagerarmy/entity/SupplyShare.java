@@ -42,7 +42,8 @@ public final class SupplyShare {
 
     void tickSecond() {
         if (--timer > 0) return;
-        timer = CHECK_SECONDS;
+        // A Quartermaster on a supply run checks twice as often.
+        timer = recruit.getSkills().quickSupplies() ? CHECK_SECONDS / 2 : CHECK_SECONDS;
         checkNow();
     }
 
@@ -51,7 +52,7 @@ public final class SupplyShare {
         if (!(recruit.level() instanceof ServerLevel) || !recruit.isHired() || recruit.getTarget() != null
                 || recruit.isSleeping() || recruit.isEatingFood()) return;
         List<RecruitEntity> comrades = recruit.level().getEntitiesOfClass(RecruitEntity.class,
-                recruit.getBoundingBox().inflate(RANGE), other -> other != recruit && other.isAlive()
+                recruit.getBoundingBox().inflate(recruit.getSkills().supplyRange(RANGE)), other -> other != recruit && other.isAlive()
                         && other.isHired() && recruit.getOwnerUUID().equals(other.getOwnerUUID())
                         && other.getTarget() == null && recruit.hasLineOfSight(other));
         if (comrades.isEmpty()) {

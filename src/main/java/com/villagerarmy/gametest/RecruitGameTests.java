@@ -1,12 +1,18 @@
 package com.villagerarmy.gametest;
 
 import com.mojang.authlib.GameProfile;
+import com.villagerarmy.Config;
+import com.villagerarmy.compat.ActivationRange;
 import com.villagerarmy.VillagerArmy;
 import com.villagerarmy.army.Achievement;
 import com.villagerarmy.army.ArmyData;
+import com.villagerarmy.army.ArmyGathering;
 import com.villagerarmy.army.AwayReport;
 import com.villagerarmy.army.BattleTracker;
+import com.villagerarmy.army.ChainOfCommand;
 import com.villagerarmy.army.PromotionBoard;
+import com.villagerarmy.army.PromotionRequirements;
+import com.villagerarmy.army.RankAbilities;
 import com.villagerarmy.data.RecruitClass;
 import com.villagerarmy.data.RecruitClassManager;
 import com.villagerarmy.entity.ArmorShare;
@@ -24,7 +30,17 @@ import com.villagerarmy.entity.ai.RecruitLootChestGoal;
 import com.villagerarmy.entity.ai.RecruitMeleeAttackGoal;
 import com.villagerarmy.entity.order.Formation;
 import com.villagerarmy.entity.order.MovementMode;
+import com.villagerarmy.item.PatrolOrdersItem;
+import com.villagerarmy.network.PatrolOrdersPacket;
+import com.villagerarmy.patrol.PatrolRoute;
+import com.villagerarmy.patrol.RoutePoint;
+import com.villagerarmy.patrol.RouteRecorder;
+import com.villagerarmy.registry.ModItems;
+import com.villagerarmy.registry.ModTags;
 import com.villagerarmy.entity.order.Stance;
+import com.villagerarmy.entity.skill.Skill;
+import com.villagerarmy.entity.skill.Specialty;
+import com.villagerarmy.entity.skill.Training;
 import com.villagerarmy.entity.trait.RecruitStats;
 import com.villagerarmy.entity.trait.Trait;
 import com.villagerarmy.hiring.HiringService.HireResult;
@@ -48,6 +64,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.animal.Pig;
@@ -60,6 +77,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
@@ -531,9 +549,12 @@ public class RecruitGameTests {
     public static void rankLadderGetsHarderAndScarcer(GameTestHelper helper) {
         for (Rank rank : Rank.values()) {
             Rank next = rank.next();
-            if (next == null) break;
+            if (next == null) continue;
             helper.assertTrue(next.meritRequired() > rank.meritRequired(), "Each rank should need more merit, " + next);
             helper.assertTrue(next.daysInServiceRequired() > rank.daysInServiceRequired(), "Each rank should need more service, " + next);
+            helper.assertTrue(next.battlesRequired() >= rank.battlesRequired() && next.awardsRequired() >= rank.awardsRequired()
+                    && next.dangerousKillsRequired() >= rank.dangerousKillsRequired() && next.leadDaysRequired() >= rank.leadDaysRequired(),
+                    "The combat record needed only grows, " + next);
             if (rank.isLimited()) {
                 helper.assertTrue(next.slots(100) <= rank.slots(100), "Higher ranks should have fewer places, " + next);
             }
@@ -541,6 +562,14 @@ public class RecruitGameTests {
         helper.assertTrue(Rank.SERGEANT.slots(12) == 2, "An army of 12 has room for 2 sergeants");
         helper.assertTrue(Rank.COMMAND_SERGEANT_MAJOR.slots(49) == 0, "No CSM below an army of 50");
         helper.assertTrue(Rank.COMMAND_SERGEANT_MAJOR.slots(1000) == 1, "Only ever one CSM");
+        helper.assertTrue(Rank.GENERAL.slots(10_000) == 1 && Rank.BRIGADIER_GENERAL.slots(149) == 0, "Generals are rare");
+        helper.assertTrue(Rank.WARRANT_OFFICER_1.meritRequired() < Rank.SECOND_LIEUTENANT.meritRequired()
+                && Rank.WARRANT_OFFICER_1.daysInServiceRequired() < Rank.SECOND_LIEUTENANT.daysInServiceRequired(),
+                "A warrant comes before a commission, or no one would ever take one");
+        // Seniority puts every enlisted rank below every warrant officer, and those below every officer.
+        helper.assertTrue(Rank.WARRANT_OFFICER_1.outranks(Rank.COMMAND_SERGEANT_MAJOR), "WO1 outranks CSM");
+        helper.assertTrue(Rank.SECOND_LIEUTENANT.outranks(Rank.CHIEF_WARRANT_OFFICER_5), "2LT outranks CW5");
+        helper.assertTrue(Rank.GENERAL.outranks(Rank.LIEUTENANT_GENERAL) && Rank.BRIGADIER_GENERAL.outranks(Rank.COLONEL), "Generals on top");
         helper.succeed();
     }
 
@@ -549,6 +578,42 @@ public class RecruitGameTests {
         long now = ServiceRecord.clock(recruit.level());
         recruit.getServiceRecord().onHired(now - days * ServiceRecord.DAY_TICKS);
         recruit.getServiceRecord().catchUpDays(now);
+    }
+
+    /**
+     * Gives a soldier everything a rank asks for apart from training and a free place: time first (so
+     * its form doesn't fade), then merit, level, battles, awards, dangerous kills and time leading.
+     */
+    private static void qualify(RecruitEntity soldier, Rank target) {
+        serveDays(soldier, target.daysInServiceRequired() + 1);
+        ServiceRecord record = soldier.getServiceRecord();
+        record.addMerit(target.meritRequired() + PromotionRequirements.formRequired(target));
+        soldier.setExperienceLevel(target.levelRequired());
+        record.addTotal(Achievement.FOUGHT, target.battlesRequired());
+        record.addTotal(Achievement.MOST_KILLS, target.awardsRequired());
+        record.addTotal(Achievement.DANGEROUS_FOE, target.dangerousKillsRequired());
+        record.addLeadTicks(target.leadDaysRequired() * ServiceRecord.DAY_TICKS);
+    }
+
+    /** Fills every skill slot of the soldier's rank with Infantry skills. */
+    private static void train(RecruitEntity soldier) {
+        Rank rank = soldier.getRank();
+        Training training = Training.NONE.withPrimary(Specialty.INFANTRY, rank);
+        for (Skill skill : Specialty.INFANTRY.skills()) {
+            if (training.skillCount() < Training.slots(rank)) training = training.learn(skill, rank);
+        }
+        soldier.setTraining(training);
+    }
+
+    /** Runs a test step with senior promotions left to the board, as with the config option off. */
+    private static void withoutApproval(Runnable step) {
+        boolean before = Config.SENIOR_APPROVAL.get();
+        Config.SENIOR_APPROVAL.set(false);
+        try {
+            step.run();
+        } finally {
+            Config.SENIOR_APPROVAL.set(before);
+        }
     }
 
     @GameTest(template = TEMPLATE)
@@ -564,7 +629,10 @@ public class RecruitGameTests {
         float health = recruit.getMaxHealth();
         recruit.setExperienceLevel(Rank.PRIVATE_E2.levelRequired());
         PromotionBoard.review(helper.getLevel().getServer(), owner);
-        helper.assertTrue(recruit.getRank() == Rank.PRIVATE_E2, "Merit plus time served should make PV2, got " + recruit.getRank());
+        helper.assertTrue(recruit.getRank() == Rank.PRIVATE_E1, "Not before its first battle");
+        recruit.getServiceRecord().addTotal(Achievement.FOUGHT, 1.0F);
+        PromotionBoard.review(helper.getLevel().getServer(), owner);
+        helper.assertTrue(recruit.getRank() == Rank.PRIVATE_E2, "Merit, time served and a battle should make PV2, got " + recruit.getRank());
         helper.assertTrue(recruit.getMaxHealth() == health + 1.0F, "Each pay grade should add a heart");
         PromotionBoard.review(helper.getLevel().getServer(), owner);
         helper.assertTrue(recruit.getRank() == Rank.PRIVATE_E2, "No second promotion without the merit and time in grade");
@@ -588,9 +656,8 @@ public class RecruitGameTests {
         serveDays(holder, 30);
         holder.getServiceRecord().addMerit(5);
         challenger.setRank(Rank.PRIVATE_FIRST_CLASS);
-        serveDays(challenger, 30);
-        challenger.getServiceRecord().addMerit(Rank.SPECIALIST.meritRequired());
-        challenger.setExperienceLevel(Rank.SPECIALIST.levelRequired());
+        qualify(challenger, Rank.SPECIALIST);
+        train(challenger);
 
         PromotionBoard.review(helper.getLevel().getServer(), commander.getUUID());
         helper.assertTrue(challenger.getRank() == Rank.SPECIALIST, "The PFC in better form should take the SPC rank");
@@ -1352,7 +1419,12 @@ public class RecruitGameTests {
         helper.assertTrue(Rank.COMMAND_SERGEANT_MAJOR.next() == null, "The enlisted ladder ends at CSM");
         helper.assertTrue(Rank.SECOND_LIEUTENANT.previous() == null, "The officer ladder starts at 2LT");
         helper.assertTrue(Rank.SECOND_LIEUTENANT.next() == Rank.FIRST_LIEUTENANT, "Officers climb their own ladder");
-        helper.assertTrue(Rank.COLONEL.next() == null, "Colonel is the top");
+        helper.assertTrue(Rank.COLONEL.next() == Rank.BRIGADIER_GENERAL && Rank.GENERAL.next() == null, "General is the top");
+        helper.assertTrue(Rank.WARRANT_OFFICER_1.previous() == null && Rank.WARRANT_OFFICER_1.demotion() == Rank.SERGEANT_FIRST_CLASS,
+                "The bottom of the warrant ladder demotes to Sergeant First Class");
+        helper.assertTrue(Rank.CHIEF_WARRANT_OFFICER_5.next() == null && Rank.CHIEF_WARRANT_OFFICER_2.payGradeLabel().equals("W-2"),
+                "Warrant officers climb to W-5");
+        helper.assertTrue(Rank.BRIGADIER_GENERAL.isGeneral() && !Rank.COLONEL.isGeneral(), "Brigadier General and up are generals");
         helper.assertTrue(Rank.SERGEANT.canBeCommissioned() && !Rank.CORPORAL.canBeCommissioned(),
                 "Sergeants and up can be commissioned");
         helper.assertTrue(Rank.CAPTAIN.isOfficer() && Rank.CAPTAIN.isLeader() && Rank.CAPTAIN.payGradeLabel().equals("O-3"),
@@ -1371,13 +1443,14 @@ public class RecruitGameTests {
         long now = ServiceRecord.clock(helper.getLevel());
         helper.assertTrue(PromotionBoard.targetOf(sergeant, data, now, 1.0F) == Rank.STAFF_SERGEANT,
                 "Without the record for it, the next step is Staff Sergeant");
-        sergeant.getServiceRecord().addMerit(Rank.SECOND_LIEUTENANT.meritRequired());
-        sergeant.setExperienceLevel(RecruitEntity.MAX_LEVEL);
-        serveDays(sergeant, Rank.SECOND_LIEUTENANT.daysInServiceRequired() + 1);
+        qualify(sergeant, Rank.SECOND_LIEUTENANT);
+        train(sergeant);
         helper.assertTrue(PromotionBoard.targetOf(sergeant, data, now, 1.0F) == Rank.SECOND_LIEUTENANT,
                 "A Sergeant with the record for it is up for a commission");
         float health = sergeant.getMaxHealth();
         PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID());
+        helper.assertTrue(sergeant.getRank() == Rank.SERGEANT, "A commission waits for the commander's approval");
+        withoutApproval(() -> PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID()));
         helper.assertTrue(sergeant.getRank() == Rank.SECOND_LIEUTENANT, "The board commissions them, got " + sergeant.getRank());
         helper.assertTrue(sergeant.getMaxHealth() > health, "Officers are tougher");
         helper.succeed();
@@ -1589,6 +1662,488 @@ public class RecruitGameTests {
         helper.assertTrue(soldier.getItemBySlot(EquipmentSlot.FEET).is(Items.IRON_BOOTS), "Wears the new boots");
         boolean oldBootsOut = !helper.getLevel().getEntitiesOfClass(ItemEntity.class, area, item -> item.getItem().is(Items.LEATHER_BOOTS)).isEmpty();
         helper.assertTrue(oldBootsOut, "The old boots go (to the commander if near, else the ground)");
+        helper.succeed();
+    }
+
+    // ---------------------------------------------------------------- specialties and skills
+
+    @GameTest(template = TEMPLATE)
+    public static void trainingFollowsTheRules(GameTestHelper helper) {
+        Training none = Training.NONE;
+        helper.assertTrue(Training.slots(Rank.PRIVATE_E1) == 0 && Training.slots(Rank.PRIVATE_FIRST_CLASS) == 1
+                && Training.slots(Rank.SERGEANT) == 2 && Training.slots(Rank.CHIEF_WARRANT_OFFICER_3) == 3
+                && Training.slots(Rank.CAPTAIN) == 2, "Slots come with rank");
+        helper.assertTrue(none.whyNotLearn(Skill.CLEAVE, Rank.SERGEANT) == Training.Refusal.NO_SPECIALTY, "A specialty comes first");
+
+        Training infantry = none.withPrimary(Specialty.INFANTRY, Rank.PRIVATE_FIRST_CLASS);
+        helper.assertTrue(infantry.primary() == Specialty.INFANTRY, "Picks a specialty");
+        Training one = infantry.learn(Skill.CLEAVE, Rank.PRIVATE_FIRST_CLASS);
+        helper.assertTrue(one.has(Skill.CLEAVE) && one.skillCount() == 1, "Learns a skill");
+        helper.assertTrue(one.whyNotLearn(Skill.CHARGE, Rank.PRIVATE_FIRST_CLASS) == Training.Refusal.NO_SLOT, "A PFC holds one");
+        helper.assertTrue(one.whyNotLearn(Skill.HEADSHOT, Rank.SPECIALIST) == Training.Refusal.WRONG_SPECIALTY,
+                "Skills come from its own specialties");
+        helper.assertTrue(one.whyNotSecond(Specialty.MEDIC, Rank.PRIVATE_FIRST_CLASS) == Training.Refusal.RANK_TOO_LOW,
+                "A second specialty waits for Specialist");
+
+        Training two = one.withSecond(Specialty.MEDIC, Rank.SPECIALIST).learn(Skill.TRIAGE, Rank.SPECIALIST);
+        helper.assertTrue(two.has(Skill.TRIAGE) && two.second() == Specialty.MEDIC, "One skill from the second specialty");
+        Training nco = two.forget(Skill.CLEAVE);
+        helper.assertTrue(nco.whyNotLearn(Skill.FIELD_DRESSING, Rank.SERGEANT) == Training.Refusal.SECOND_FULL,
+                "Only one from the second specialty");
+        helper.assertTrue(new Training(two.packed()).equals(two), "Packs into one number and back");
+
+        Training trimmed = two.fitTo(Rank.PRIVATE_FIRST_CLASS);
+        helper.assertTrue(trimmed.has(Skill.CLEAVE) && !trimmed.has(Skill.TRIAGE) && trimmed.second() == null,
+                "A demotion drops the second specialty first");
+        Training swapped = two.withPrimary(Specialty.MEDIC, Rank.SPECIALIST);
+        helper.assertTrue(swapped.primary() == Specialty.MEDIC && swapped.second() == null && swapped.has(Skill.TRIAGE)
+                && !swapped.has(Skill.CLEAVE), "Changing specialty forgets the old one's skills");
+        helper.assertTrue(two.whyNotPrimary(Specialty.SCOUT, Rank.WARRANT_OFFICER_1) == Training.Refusal.WARRANT_LOCKED,
+                "A warrant officer keeps its specialty");
+        helper.assertTrue(Training.power(Rank.CHIEF_WARRANT_OFFICER_5) > Training.power(Rank.WARRANT_OFFICER_1)
+                && Training.power(Rank.GENERAL) == 1.0F, "Warrant officers have stronger skills");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void trainingIsSavedAndTrimmedOnDemotion(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        RecruitEntity soldier = soldier(helper, owner, new BlockPos(2, 1, 2), new ItemStack(Items.IRON_SWORD), Rank.SPECIALIST);
+        soldier.setTraining(Training.NONE.withPrimary(Specialty.SCOUT, Rank.SPECIALIST)
+                .learn(Skill.KEEN_EYES, Rank.SPECIALIST).learn(Skill.PATHFINDER, Rank.SPECIALIST));
+        CompoundTag tag = new CompoundTag();
+        soldier.addAdditionalSaveData(tag);
+        RecruitEntity copy = spawnForHire(helper, new BlockPos(1, 1, 1));
+        copy.readAdditionalSaveData(tag);
+        helper.assertTrue(copy.getTraining().equals(soldier.getTraining()), "Training survives a save and load");
+        soldier.setRank(Rank.PRIVATE_FIRST_CLASS);
+        helper.assertTrue(soldier.getTraining().skillCount() == 1, "A PFC keeps one skill");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void skillsChangeTheNumbers(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        RecruitEntity a = soldier(helper, owner, new BlockPos(1, 1, 2), new ItemStack(Items.IRON_SWORD), Rank.SERGEANT);
+        RecruitEntity b = soldier(helper, owner, new BlockPos(2, 1, 2), new ItemStack(Items.IRON_SWORD), Rank.PRIVATE_E1);
+        a.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        b.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        a.setTraining(Training.NONE.withPrimary(Specialty.INFANTRY, Rank.SERGEANT)
+                .learn(Skill.SHIELD_WALL, Rank.SERGEANT).learn(Skill.CHARGE, Rank.SERGEANT));
+        float wall = a.getSkills().incomingMultiplier(helper.getLevel().damageSources().generic());
+        helper.assertTrue(Math.abs(wall - 0.8F) < 0.001F, "Shield Wall with a shield beside it takes 20% less, got " + wall);
+        Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(4, 1, 4));
+        helper.assertTrue(a.getSkills().meleeMultiplier(zombie) > 1.4F, "Charge: the first hit on an enemy is stronger");
+        helper.assertTrue(a.getSkills().meleeMultiplier(zombie) == 1.0F, "...but only the first");
+
+        b.setTraining(Training.NONE.withPrimary(Specialty.MARKSMAN, Rank.SERGEANT).learn(Skill.LONG_SHOT, Rank.SERGEANT));
+        helper.assertTrue(b.getSkills().arrowVelocity() > 1.2F && b.getSkills().spreadFactor() < 0.7F, "Long Shot");
+
+        // A medic patches up the most hurt comrade.
+        b.setTraining(Training.NONE.withPrimary(Specialty.MEDIC, Rank.SERGEANT).learn(Skill.FIELD_DRESSING, Rank.SERGEANT));
+        a.setHealth(5.0F);
+        for (int i = 0; i < 3; i++) b.getSkills().tickSecond();
+        helper.assertTrue(a.getHealth() > 5.0F, "Field Dressing heals a comrade");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void trainedSergeantCanBeAppointedWarrantOfficer(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        List<RecruitEntity> army = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            army.add(soldier(helper, owner, new BlockPos(i % 5, 1, i / 5), new ItemStack(Items.IRON_SWORD), Rank.PRIVATE_E1));
+        }
+        RecruitEntity sergeant = army.get(0);
+        sergeant.setRank(Rank.SERGEANT);
+        qualify(sergeant, Rank.WARRANT_OFFICER_1);
+        ArmyData data = ArmyData.get(helper.getLevel().getServer());
+        long now = ServiceRecord.clock(helper.getLevel());
+        helper.assertTrue(PromotionBoard.targetOf(sergeant, data, now, 1.0F) == Rank.STAFF_SERGEANT,
+                "Without the skills, no warrant");
+        sergeant.setTraining(Training.NONE.withPrimary(Specialty.ENGINEER, Rank.SERGEANT)
+                .learn(Skill.SAPPER, Rank.SERGEANT).learn(Skill.ARMORER, Rank.SERGEANT));
+        helper.assertTrue(PromotionBoard.targetOf(sergeant, data, now, 1.0F) == Rank.WARRANT_OFFICER_1,
+                "Two skills in its specialty open the warrant");
+        withoutApproval(() -> PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID()));
+        helper.assertTrue(sergeant.getRank() == Rank.WARRANT_OFFICER_1, "Appointed, got " + sergeant.getRank());
+        helper.assertTrue(sergeant.getTraining().has(Skill.ARMORER), "Keeps its skills");
+        helper.succeed();
+    }
+
+    // ---------------------------------------------------------------- chain of command
+
+    @GameTest(template = TEMPLATE)
+    public static void unitsFormByRank(GameTestHelper helper) {
+        ArmyGathering.reset();
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        ItemStack sword = new ItemStack(Items.IRON_SWORD);
+        RecruitEntity lieutenant = soldier(helper, owner, new BlockPos(2, 1, 2), sword.copy(), Rank.SECOND_LIEUTENANT);
+        RecruitEntity platoonSergeant = soldier(helper, owner, new BlockPos(2, 1, 3), sword.copy(), Rank.SERGEANT_FIRST_CLASS);
+        RecruitEntity sergeant = soldier(helper, owner, new BlockPos(1, 1, 2), sword.copy(), Rank.SERGEANT);
+        RecruitEntity corporal = soldier(helper, owner, new BlockPos(1, 1, 1), sword.copy(), Rank.CORPORAL);
+        RecruitEntity warrant = soldier(helper, owner, new BlockPos(3, 1, 3), sword.copy(), Rank.WARRANT_OFFICER_1);
+        List<RecruitEntity> privates = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            privates.add(soldier(helper, owner, new BlockPos(i, 1, 0), sword.copy(), Rank.PRIVATE_E2));
+        }
+        List<RecruitEntity> all = new ArrayList<>(List.of(lieutenant, platoonSergeant, sergeant, corporal, warrant));
+        all.addAll(privates);
+        ChainOfCommand.recompute(owner.getUUID(), all);
+
+        helper.assertTrue(ChainOfCommand.leaderOf(corporal) == sergeant, "The fire team is in the squad");
+        helper.assertTrue(ChainOfCommand.leaderOf(sergeant) == lieutenant, "The squad is in the platoon");
+        helper.assertTrue(ChainOfCommand.leaderOf(platoonSergeant) == lieutenant
+                && ChainOfCommand.nodeOf(platoonSergeant).role() == ChainOfCommand.Role.STAFF, "The SFC is platoon sergeant");
+        helper.assertTrue(ChainOfCommand.leaderOf(warrant) == lieutenant, "The warrant officer is on the senior leader's staff");
+        long withCorporal = privates.stream().filter(p -> ChainOfCommand.leaderOf(p) == corporal).count();
+        long withSergeant = privates.stream().filter(p -> ChainOfCommand.leaderOf(p) == sergeant).count();
+        helper.assertTrue(withCorporal == 3 && withSergeant == 2, "Three in the fire team, the rest in the squad: "
+                + withCorporal + "/" + withSergeant);
+        helper.assertTrue(ChainOfCommand.nodeOf(lieutenant).size() == all.size(), "The platoon is everyone");
+        helper.assertTrue(ChainOfCommand.subtree(sergeant).size() == 7, "The squad: SGT, CPL and five");
+        helper.assertTrue(lieutenant.getUnitInfo().startsWith("L|"), "The leader's screen knows it leads");
+        helper.assertTrue(privates.get(0).getUnitInfo().startsWith("M|"), "A member's screen knows its unit");
+
+        // Orders pass down the chain.
+        List<RecruitEntity> reached = ChainOfCommand.relay(owner, List.of(lieutenant));
+        helper.assertTrue(reached.size() == all.size(), "The lieutenant's word reaches the whole platoon, got " + reached.size());
+        List<RecruitEntity> squad = ChainOfCommand.relay(owner, List.of(corporal));
+        helper.assertTrue(squad.size() == 4, "A corporal only passes it to its team, got " + squad.size());
+        helper.assertTrue(Selector.isValid(Selector.LEADER_UNIT) && !Selector.matches(corporal, Selector.LEADER_UNIT),
+                "A leader's unit is chosen by the leader, not matched");
+
+        // A leader falls: the next in line takes over and says so.
+        lieutenant.kill();
+        helper.assertTrue(platoonSergeant.getChatter().isBusy(), "The platoon sergeant takes command");
+        helper.assertTrue(ChainOfCommand.nodeOf(lieutenant) == null, "The units are worked out again");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void ranksStrengthenTheirSoldiers(GameTestHelper helper) {
+        ArmyGathering.reset();
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        ItemStack sword = new ItemStack(Items.IRON_SWORD);
+        RecruitEntity general = soldier(helper, owner, new BlockPos(4, 1, 4), sword.copy(), Rank.GENERAL);
+        RecruitEntity corporal = soldier(helper, owner, new BlockPos(2, 1, 2), sword.copy(), Rank.CORPORAL);
+        RecruitEntity soldier = soldier(helper, owner, new BlockPos(2, 1, 3), sword.copy(), Rank.PRIVATE_E1);
+        ChainOfCommand.recompute(owner.getUUID(), List.of(general, corporal, soldier));
+        helper.assertTrue(ChainOfCommand.generalGrade(owner.getUUID()) == 4, "A four-star General");
+        float dealt = RankAbilities.damageDealt(soldier);
+        helper.assertTrue(Math.abs(dealt - 1.17F) < 0.001F, "12% from the General and 5% from the Corporal, got " + dealt);
+        helper.assertTrue(RankAbilities.damageTaken(soldier) < 0.9F, "The General's army takes less damage");
+        helper.assertTrue(RankAbilities.attackAreaRadius(List.of(general), 6.0D) == 12.0D, "A Major or above widens an area attack");
+        helper.assertTrue(RankAbilities.defendsVillagers(general), "Senior officers defend villagers");
+        helper.assertTrue(RankAbilities.meritShare(owner.getUUID(), Rank.SERGEANT) == 1.0F, "No CSM, no discount");
+
+        // A Staff Sergeant rallies its soldiers when one is badly hurt in a fight, and they join its fight.
+        RecruitEntity sergeant = soldier(helper, owner, new BlockPos(3, 1, 2), sword.copy(), Rank.STAFF_SERGEANT);
+        ChainOfCommand.recompute(owner.getUUID(), List.of(general, sergeant, corporal, soldier));
+        corporal.holdAt(corporal.blockPosition(), 0.0F);
+        soldier.holdAt(soldier.blockPosition(), 0.0F);
+        soldier.setHealth(2.0F);
+        Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(0, 1, 0));
+        sergeant.setTarget(zombie);
+        RankAbilities.tickSecond(sergeant);
+        helper.assertTrue(soldier.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION), "Rallied");
+        helper.assertTrue(corporal.getTarget() == zombie || soldier.getTarget() == zombie,
+                "The Staff Sergeant's unit joins its fight");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void everySkillAndUnitHasText(GameTestHelper helper) {
+        String lang = langFile(helper);
+        List<String> keys = new ArrayList<>();
+        for (Specialty specialty : Specialty.values()) {
+            keys.add(specialty.translationKey());
+            keys.add(specialty.translationKey() + ".desc");
+            helper.assertTrue(specialty.skills().size() == 3, "Three skills to a specialty: " + specialty);
+        }
+        for (Skill skill : Skill.values()) {
+            keys.add(skill.translationKey());
+            keys.add(skill.translationKey() + ".desc");
+        }
+        for (ChainOfCommand.Echelon echelon : ChainOfCommand.Echelon.values()) keys.add(echelon.translationKey());
+        for (Training.Refusal refusal : Training.Refusal.values()) {
+            String name = refusal.name().toLowerCase(java.util.Locale.ROOT);
+            keys.add("message.villagerarmy.training.refused." + name);
+            keys.add("screen.villagerarmy.training.why." + name);
+        }
+        for (int n = 1; n <= RecruitChatter.TAKE_COMMAND; n++) keys.add("chatter.villagerarmy.take_command." + n);
+        for (String key : keys) helper.assertTrue(lang.contains("\"" + key + "\""), "Missing text " + key);
+        helper.assertTrue(Skill.values().length <= 24, "Skills fit in the packed training");
+        helper.succeed();
+    }
+
+    // ---------------------------------------------------------------- the full promotion record
+
+    @GameTest(template = TEMPLATE)
+    public static void promotionNeedsTheWholeRecord(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        List<RecruitEntity> army = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            army.add(soldier(helper, owner, new BlockPos(i % 5, 1, i / 5), new ItemStack(Items.IRON_SWORD), Rank.PRIVATE_E1));
+        }
+        ArmyData data = ArmyData.get(helper.getLevel().getServer());
+        long now = ServiceRecord.clock(helper.getLevel());
+        RecruitEntity corporal = army.get(0);
+        corporal.setRank(Rank.CORPORAL);
+        serveDays(corporal, Rank.SERGEANT.daysInServiceRequired() + 1);
+        ServiceRecord record = corporal.getServiceRecord();
+        record.addMerit(Rank.SERGEANT.meritRequired() + PromotionRequirements.formRequired(Rank.SERGEANT));
+        corporal.setExperienceLevel(Rank.SERGEANT.levelRequired());
+        helper.assertTrue(PromotionBoard.check(corporal, data, now, 1.0F) == PromotionBoard.Hold.BATTLES, "Battles come next");
+        record.addTotal(Achievement.FOUGHT, Rank.SERGEANT.battlesRequired());
+        helper.assertTrue(PromotionBoard.check(corporal, data, now, 1.0F) == PromotionBoard.Hold.TRAINING, "Then its skill slots");
+        train(corporal);
+        helper.assertTrue(PromotionBoard.check(corporal, data, now, 1.0F) == PromotionBoard.Hold.LEADERSHIP, "Then time leading");
+        record.addLeadTicks(Rank.SERGEANT.leadDaysRequired() * ServiceRecord.DAY_TICKS);
+        helper.assertTrue(PromotionBoard.check(corporal, data, now, 1.0F) == PromotionBoard.Hold.NONE, "Ready, got "
+                + PromotionBoard.check(corporal, data, now, 1.0F));
+        record.onDemoted(now);
+        helper.assertTrue(PromotionBoard.check(corporal, data, now, 1.0F) == PromotionBoard.Hold.RECORD, "A fresh demotion holds it up");
+        record.onDemoted(now - (PromotionRequirements.DEMOTION_WAIT_DAYS + 1) * ServiceRecord.DAY_TICKS);
+        helper.assertTrue(PromotionBoard.check(corporal, data, now, 1.0F) == PromotionBoard.Hold.NONE, "Ten days later it doesn't");
+        for (int i = 0; i < PromotionRequirements.LOSS_LIMIT; i++) record.onLoss(now);
+        helper.assertTrue(PromotionBoard.check(corporal, data, now, 1.0F) == PromotionBoard.Hold.RECORD,
+                "A leader who lost three soldiers this week waits");
+
+        // Merit earned long ago, with nothing lately, isn't enough.
+        RecruitEntity idle = army.get(1);
+        idle.setRank(Rank.PRIVATE_FIRST_CLASS);
+        serveDays(idle, Rank.SPECIALIST.daysInServiceRequired() + 1);
+        idle.getServiceRecord().setMerit(Rank.SPECIALIST.meritRequired());
+        idle.setExperienceLevel(Rank.SPECIALIST.levelRequired());
+        idle.getServiceRecord().addTotal(Achievement.FOUGHT, Rank.SPECIALIST.battlesRequired());
+        train(idle);
+        helper.assertTrue(PromotionBoard.check(idle, data, now, 1.0F) == PromotionBoard.Hold.FORM, "No recent form, no promotion");
+        idle.getServiceRecord().addMerit(PromotionRequirements.formRequired(Rank.SPECIALIST));
+        helper.assertTrue(PromotionBoard.check(idle, data, now, 1.0F) == PromotionBoard.Hold.NONE, "Back in form");
+
+        helper.assertTrue(Rank.MASTER_SERGEANT.dangerousKillsRequired() > 0 && Rank.STAFF_SERGEANT.awardsRequired() > 0,
+                "Senior ranks need awards and dangerous kills");
+        helper.assertTrue(ModTags.isDangerous(helper.spawn(EntityType.RAVAGER, new BlockPos(2, 1, 2)))
+                && !ModTags.isDangerous(helper.spawn(EntityType.ZOMBIE, new BlockPos(2, 1, 2))), "A ravager is dangerous, a zombie isn't");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void seniorRanksWaitForApproval(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        List<RecruitEntity> army = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            army.add(soldier(helper, owner, new BlockPos(i % 5, 1, i / 5), new ItemStack(Items.IRON_SWORD), Rank.PRIVATE_E1));
+        }
+        RecruitEntity staffSergeant = army.get(0);
+        staffSergeant.setRank(Rank.STAFF_SERGEANT);
+        qualify(staffSergeant, Rank.SERGEANT_FIRST_CLASS);
+        train(staffSergeant);
+        helper.assertTrue(PromotionRequirements.needsApproval(Rank.SERGEANT_FIRST_CLASS)
+                && !PromotionRequirements.needsApproval(Rank.STAFF_SERGEANT), "Sergeant First Class and up wait for you");
+        PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID());
+        helper.assertTrue(staffSergeant.getRank() == Rank.STAFF_SERGEANT, "The board only says it's ready");
+        withoutApproval(() -> PromotionBoard.review(helper.getLevel().getServer(), owner.getUUID()));
+        helper.assertTrue(staffSergeant.getRank() == Rank.SERGEANT_FIRST_CLASS, "With approval off it promotes, got "
+                + staffSergeant.getRank());
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void soldierScreenGetsTheWholeChecklist(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        RecruitEntity soldier = soldier(helper, owner, new BlockPos(2, 1, 2), new ItemStack(Items.IRON_SWORD), Rank.CORPORAL);
+        soldier.getServiceRecord().setMerit(50_000);
+        RecruitMenu menu = new RecruitMenu(0, owner.getInventory(), soldier);
+        helper.assertTrue(menu.merit() == 50_000, "Merit past what one data slot holds comes through whole, got " + menu.merit());
+        helper.assertTrue(menu.target() == Rank.SERGEANT, "Up for Sergeant, got " + menu.target());
+        List<PromotionRequirements.Check> checks = menu.checks();
+        helper.assertTrue(checks.stream().anyMatch(c -> c.kind() == PromotionRequirements.Kind.LEADERSHIP
+                && c.need() == Rank.SERGEANT.leadDaysRequired() && !c.met()), "It shows the time leading still needed");
+        helper.assertTrue(checks.stream().anyMatch(c -> c.kind() == PromotionRequirements.Kind.MERIT && c.met()), "Merit is met");
+        helper.succeed();
+    }
+
+    // ---------------------------------------------------------------- patrol routes
+
+    @GameTest(template = TEMPLATE)
+    public static void routeKeepsItsShape(GameTestHelper helper) {
+        Level level = helper.getLevel();
+        PatrolRoute route = new PatrolRoute();
+        for (int i = 0; i <= 8; i++) route.add(level, RoutePoint.at(new Vec3(i, 1, 0), 0));
+        route.add(level, RoutePoint.at(new Vec3(8, 1, 3), RoutePoint.RUN | RoutePoint.JUMP));
+        route.add(level, RoutePoint.at(new Vec3(8, 1, 6), RoutePoint.SNEAK).withPause(60, 90.0F));
+        route.simplify(1);
+        helper.assertTrue(route.size() == 4, "The straight walk thins out to its ends, got " + route.size());
+        helper.assertTrue(Math.abs(route.length() - 14.0D) < 0.01D && route.stops() == 1, "14 blocks and one stop");
+        helper.assertTrue(route.get(2).has(RoutePoint.JUMP) && route.get(2).has(RoutePoint.RUN), "The running jump stays");
+        helper.assertTrue(route.nearestIndex(new Vec3(8, 1, 5)) == 3, "Finds the nearest point");
+        route.setName("North wall");
+        route.setMode(PatrolRoute.Mode.THERE_AND_BACK);
+        route.setShift(PatrolRoute.Shift.NIGHT);
+        PatrolRoute copy = PatrolRoute.from(route.save());
+        helper.assertTrue(copy != null && copy.save().equals(route.save()) && copy.get(3).pause() == 60
+                && copy.get(3).yaw() == 90.0F && copy.get(3).has(RoutePoint.SNEAK) && copy.isIn(level), "Saves and loads whole");
+
+        PatrolRoute loop = new PatrolRoute();
+        for (int i = 0; i < 10; i++) loop.add(level, RoutePoint.at(new Vec3(i, 1, 0), 0));
+        for (int i = 0; i < 10; i++) loop.add(level, RoutePoint.at(new Vec3(10, 1, i), 0));
+        for (int i = 0; i < 10; i++) loop.add(level, RoutePoint.at(new Vec3(10 - i, 1, 10), 0));
+        for (int i = 0; i < 10; i++) loop.add(level, RoutePoint.at(new Vec3(0, 1, 10 - i), 0));
+        int[] starts = OrderService.spreadAlong(loop, 2);
+        helper.assertTrue(starts[0] == 0 && Math.abs(starts[1] - 20) <= 1, "Two soldiers start on opposite sides, got " + starts[1]);
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void recordingNotesHowYouMoved(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        RouteRecorder.Recording recording = new RouteRecorder.Recording(UUID.randomUUID(), 0);
+        Vec3 base = helper.absoluteVec(new Vec3(0.5D, 1.0D, 0.5D));
+        player.setOnGround(true);
+        for (int i = 0; i <= 16; i++) {
+            player.setPos(base.add(i * 0.25D, 0.0D, 0.0D));
+            RouteRecorder.sample(recording, player);
+        }
+        player.setSprinting(true);
+        for (int i = 1; i <= 16; i++) {
+            player.setPos(base.add(4.0D + i * 0.25D, 0.0D, 0.0D));
+            RouteRecorder.sample(recording, player);
+        }
+        player.setSprinting(false);
+        player.setOnGround(false);
+        player.setPos(base.add(8.1D, 0.4D, 0.0D));
+        RouteRecorder.sample(recording, player);
+        player.setPos(base.add(8.2D, 0.2D, 0.0D));
+        RouteRecorder.sample(recording, player);
+        player.setOnGround(true);
+        player.setPos(base.add(8.3D, 0.0D, 0.0D));
+        RouteRecorder.sample(recording, player);
+        player.setShiftKeyDown(true);
+        for (int i = 1; i <= 8; i++) {
+            player.setPos(base.add(8.3D + i * 0.25D, 0.0D, 0.0D));
+            RouteRecorder.sample(recording, player);
+        }
+        player.setYRot(90.0F);
+        for (int i = 0; i < 40; i++) RouteRecorder.sample(recording, player);
+
+        PatrolRoute route = recording.route();
+        List<RoutePoint> points = route.points();
+        helper.assertTrue(points.get(1).x() - points.get(0).x() >= 0.99D, "A point about every block");
+        helper.assertTrue(points.stream().anyMatch(p -> p.has(RoutePoint.RUN)), "Running is noted");
+        helper.assertTrue(points.stream().anyMatch(p -> p.has(RoutePoint.JUMP)), "The jump is noted");
+        helper.assertTrue(points.stream().anyMatch(p -> p.has(RoutePoint.SNEAK)), "Sneaking is noted");
+        RoutePoint last = points.get(points.size() - 1);
+        helper.assertTrue(last.pause() >= RouteRecorder.STOP_TICKS && last.yaw() == 90.0F,
+                "Standing still makes a stop facing the same way, got " + last.pause());
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE, timeoutTicks = 500)
+    public static void soldierWalksTheRouteLikeTheCommander(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        RecruitEntity soldier = soldier(helper, owner, new BlockPos(0, 1, 0), new ItemStack(Items.IRON_SWORD), Rank.PRIVATE_E1);
+        soldier.setNoAi(false);
+        PatrolRoute route = new PatrolRoute();
+        route.add(helper.getLevel(), RoutePoint.at(helper.absoluteVec(new Vec3(0.5D, 1.0D, 0.5D)), 0));
+        route.add(helper.getLevel(), RoutePoint.at(helper.absoluteVec(new Vec3(4.5D, 1.0D, 0.5D)), RoutePoint.SNEAK));
+        route.add(helper.getLevel(), RoutePoint.at(helper.absoluteVec(new Vec3(4.5D, 1.0D, 4.5D)), 0).withPause(30, 0.0F));
+        route.setMode(PatrolRoute.Mode.ONCE);
+        soldier.walkRoute(route, 0, 0);
+        helper.assertTrue(soldier.getMode() == MovementMode.ROUTE, "Walking the route");
+
+        CompoundTag tag = new CompoundTag();
+        soldier.addAdditionalSaveData(tag);
+        RecruitEntity copy = spawnForHire(helper, new BlockPos(1, 1, 1));
+        copy.readAdditionalSaveData(tag);
+        helper.assertTrue(copy.getOrders().route() != null && copy.getOrders().route().size() == 3, "The route is saved with it");
+        copy.discard();
+
+        boolean[] crouched = {false};
+        helper.onEachTick(() -> {
+            if (soldier.isCrouching()) crouched[0] = true;
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(crouched[0], "It sneaks where the commander sneaked");
+            helper.assertTrue(soldier.getMode() == MovementMode.HOLD, "At the end of a one-way route it holds");
+            helper.assertTrue(soldier.position().distanceTo(helper.absoluteVec(new Vec3(4.5D, 1.0D, 4.5D))) < 1.5D,
+                    "It holds the last point");
+            helper.assertTrue(!soldier.isCrouching(), "And stands up again");
+        });
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void patrolOrdersCarryTheRoute(GameTestHelper helper) {
+        ItemStack orders = new ItemStack(ModItems.PATROL_ORDERS.get());
+        helper.assertTrue(PatrolOrdersItem.getRoute(orders).isEmpty(), "New orders are blank");
+        PatrolRoute route = new PatrolRoute();
+        route.add(helper.getLevel(), RoutePoint.at(new Vec3(0, 1, 0), 0));
+        route.add(helper.getLevel(), RoutePoint.at(new Vec3(3, 1, 0), 0));
+        PatrolOrdersItem.setRoute(orders, route);
+        PatrolOrdersPacket.apply(orders, PatrolOrdersPacket.Action.RENAME, 0, "  Gatehouse  ", false);
+        PatrolOrdersPacket.apply(orders, PatrolOrdersPacket.Action.NEXT_MODE, 0, "", false);
+        PatrolOrdersPacket.apply(orders, PatrolOrdersPacket.Action.NEXT_SHIFT, 0, "", false);
+        PatrolOrdersPacket.apply(orders, PatrolOrdersPacket.Action.STOP_SECONDS, 500, "", false);
+        PatrolRoute written = PatrolOrdersItem.getRoute(orders);
+        helper.assertTrue(written.name().equals("Gatehouse") && written.mode() == PatrolRoute.Mode.THERE_AND_BACK
+                && written.shift() == PatrolRoute.Shift.DAY && written.stopSeconds() == PatrolRoute.MAX_STOP_SECONDS,
+                "Settings are written on the orders");
+        helper.assertTrue(orders.getHoverName().getString().contains("Gatehouse"), "The orders are named after the route");
+        PatrolOrdersPacket.apply(orders, PatrolOrdersPacket.Action.UNDO, 0, "", true);
+        helper.assertTrue(PatrolOrdersItem.getRoute(orders).size() == 2, "No undoing points while recording");
+        PatrolOrdersPacket.apply(orders, PatrolOrdersPacket.Action.UNDO, 0, "", false);
+        helper.assertTrue(PatrolOrdersItem.getRoute(orders).size() == 1, "Undo takes off the last point");
+        PatrolOrdersPacket.apply(orders, PatrolOrdersPacket.Action.CLEAR, 0, "", false);
+        helper.assertTrue(PatrolOrdersItem.getRoute(orders).isEmpty(), "Clear empties it");
+
+        String lang = langFile(helper);
+        List<String> keys = new ArrayList<>(List.of("item.villagerarmy.patrol_orders", "order.villagerarmy.route",
+                "order.villagerarmy.route.desc", "mode.villagerarmy.route", "achievement.villagerarmy.dangerous_foe",
+                "message.villagerarmy.promote.unmet", "screen.villagerarmy.record.approval"));
+        for (PatrolRoute.Mode mode : PatrolRoute.Mode.values()) keys.addAll(List.of(mode.translationKey(), mode.translationKey() + ".desc"));
+        for (PatrolRoute.Shift shift : PatrolRoute.Shift.values()) keys.addAll(List.of(shift.translationKey(), shift.translationKey() + ".desc"));
+        for (PromotionRequirements.Kind kind : PromotionRequirements.Kind.values()) keys.add(kind.translationKey());
+        for (int i = 1; i <= 5; i++) keys.add("item.villagerarmy.patrol_orders.hint." + i);
+        for (String key : keys) helper.assertTrue(lang.contains("\"" + key + "\""), "Missing text " + key);
+        helper.succeed();
+    }
+
+    // ---------------------------------------------------------------- other mods
+
+    @GameTest(template = TEMPLATE)
+    public static void hiredSoldiersAreNeverSlowedDown(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        RecruitEntity soldier = spawnForHire(helper, new BlockPos(1, 1, 1));
+        soldier.setNoAi(true);
+        helper.assertTrue(!soldier.getTags().contains(ActivationRange.EXCLUDE_TAG), "Nobody's soldier is left to performance mods");
+        soldier.hire(owner);
+        helper.assertTrue(soldier.getTags().contains(ActivationRange.EXCLUDE_TAG), "A hired soldier always runs at full speed");
+
+        Horse horse = helper.spawn(EntityType.HORSE, new BlockPos(3, 1, 3));
+        horse.setNoAi(true);
+        helper.assertTrue(soldier.startRiding(horse, true), "It mounts up");
+        helper.assertTrue(horse.getTags().contains(ActivationRange.EXCLUDE_TAG), "So does its horse");
+        soldier.stopRiding();
+        helper.assertTrue(!horse.getTags().contains(ActivationRange.EXCLUDE_TAG), "Until it gets off");
+
+        // Soldiers hired before this existed were saved without the tag.
+        CompoundTag tag = new CompoundTag();
+        soldier.addAdditionalSaveData(tag);
+        RecruitEntity loaded = spawnForHire(helper, new BlockPos(2, 1, 1));
+        loaded.readAdditionalSaveData(tag);
+        helper.assertTrue(loaded.getTags().contains(ActivationRange.EXCLUDE_TAG), "Soldiers from older saves get it when they load");
+        loaded.discard();
         helper.succeed();
     }
 }

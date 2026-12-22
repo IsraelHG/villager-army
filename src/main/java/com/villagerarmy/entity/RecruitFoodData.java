@@ -12,6 +12,10 @@ public class RecruitFoodData {
     private float saturation = 5.0F;
     private float exhaustion;
     private int tickTimer;
+    /** Scales hunger: under 1 near a Quartermaster who rations, or a Master Sergeant. */
+    private float exhaustionFactor = 1.0F;
+    /** Scales healing from a full stomach: over 1 near a First Sergeant. */
+    private float healFactor = 1.0F;
 
     /**
      * Heals from saturation and hunger, or hurts the recruit when starving, like a player's food
@@ -35,13 +39,13 @@ public class RecruitFoodData {
         if (naturalRegen && saturation > 0.0F && hurt && foodLevel >= MAX_FOOD) {
             if (++tickTimer >= 10) {
                 float amount = Math.min(saturation, 6.0F);
-                recruit.heal(amount / 6.0F);
+                recruit.heal(amount / 6.0F * healFactor);
                 addExhaustion(amount);
                 tickTimer = 0;
             }
         } else if (naturalRegen && foodLevel >= 18 && hurt) {
             if (++tickTimer >= 80) {
-                recruit.heal(1.0F);
+                recruit.heal(healFactor);
                 addExhaustion(6.0F);
                 tickTimer = 0;
             }
@@ -58,6 +62,12 @@ public class RecruitFoodData {
         }
     }
 
+    /** Sets how fast the recruit gets hungry (1 is normal) and how well a full stomach heals it. */
+    public void setFactors(float exhaustionFactor, float healFactor) {
+        this.exhaustionFactor = exhaustionFactor;
+        this.healFactor = healFactor;
+    }
+
     /** Adds food and saturation from something eaten. */
     public void eat(int nutrition, float saturationModifier) {
         foodLevel = Math.min(foodLevel + nutrition, MAX_FOOD);
@@ -66,7 +76,7 @@ public class RecruitFoodData {
 
     /** Adds exhaustion from running, swimming, jumping or fighting. */
     public void addExhaustion(float amount) {
-        exhaustion = Math.min(exhaustion + amount, 40.0F);
+        exhaustion = Math.min(exhaustion + amount * exhaustionFactor, 40.0F);
     }
 
     /** The food level, from 0 to 20. */

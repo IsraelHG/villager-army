@@ -9,6 +9,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.villagerarmy.client.AttackAreaRenderer;
 import com.villagerarmy.client.ClientArmyCache;
 import com.villagerarmy.client.ModKeyMappings;
+import com.villagerarmy.client.UnitInfo;
+import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.UnitType;
 import com.villagerarmy.network.IssueOrderPacket;
 import com.villagerarmy.network.ModNetwork;
@@ -87,6 +89,8 @@ public class CommandWheelScreen extends Screen {
     private static int unit = Selector.ALL;
     /** The "new group" button at the end of the group bar. */
     private static final int NEW_GROUP = -2;
+    /** The soldier whose unit {@link Selector#LEADER_UNIT} stands for, by entity id. */
+    private static int leaderId = -1;
     private static final ItemStack MELEE_ICON = new ItemStack(Items.IRON_AXE);
     private static final ItemStack RANGED_ICON = new ItemStack(Items.ARROW);
 
@@ -277,6 +281,10 @@ public class CommandWheelScreen extends Screen {
             return true;
         }
         int clickedUnit = unitAt(mouseX, mouseY);
+        if (clickedUnit == Selector.LEADER_UNIT) {
+            RecruitEntity leader = candidateLeader();
+            if (leader != null) leaderId = leader.getId();
+        }
         if (clickedUnit == NEW_GROUP) {
             playClick();
             finished = true;
@@ -316,7 +324,7 @@ public class CommandWheelScreen extends Screen {
         if (order == null) return;
         playClick();
         if (order == OrderType.ATTACK && areaCenter != null) AttackAreaRenderer.linger(areaCenter, areaRadius);
-        ModNetwork.CHANNEL.sendToServer(new IssueOrderPacket(order, unit, IssueOrderPacket.ALL_IN_RANGE));
+        ModNetwork.CHANNEL.sendToServer(new IssueOrderPacket(order, unit, unit == Selector.LEADER_UNIT ? leaderId : IssueOrderPacket.ALL_IN_RANGE));
     }
 
     @Nullable
@@ -354,6 +362,7 @@ public class CommandWheelScreen extends Screen {
         int left = cx() - (builtIn * step - 2) / 2;
         for (int s = 0; s < builtIn; s++) buttons.add(new UnitButton(s, left + s * step, top));
         List<Integer> rest = new ArrayList<>();
+        if (candidateLeader() != null) rest.add(Selector.LEADER_UNIT);
         for (var group : ClientArmyCache.groups()) rest.add(Selector.custom(group.id()));
         rest.add(NEW_GROUP);
         int perRow = Math.max(builtIn, (width - 16) / step);
@@ -496,9 +505,9 @@ public class CommandWheelScreen extends Screen {
         g.drawCenteredString(font, Component.translatable(category().translationKey()), cx, cy - outerRadius - 11, GOLD);
 
         // Who is listening, in the middle. A group deleted since falls back to everyone.
-        if (!ClientArmyCache.exists(unit)) unit = Selector.ALL;
-        int total = ClientArmyCache.count(unit);
-        String name = ClientArmyCache.unitName(unit).getString();
+        if (!ClientArmyCache.exists(unit) || unit == Selector.LEADER_UNIT && chosenLeader() == null) unit = Selector.ALL;
+        int total = unitCount(unit);
+        String name = unitName(unit).getString();
         if (font.width(name) > innerRadius * 2 - 8) name = font.plainSubstrByWidth(name, innerRadius * 2 - 14) + "..";
         g.drawCenteredString(font, name, cx, cy - 9, WHITE);
         g.drawCenteredString(font, total == 0 ? Component.translatable("screen.villagerarmy.wheel.none")
@@ -555,8 +564,8 @@ public class CommandWheelScreen extends Screen {
             int i = button.selector;
             int x = button.x;
             int y = button.y;
-            boolean current = i == unit;
-            boolean empty = i != NEW_GROUP && ClientArmyCache.count(i) == 0;
+            boolean current = i == unit && (i != Selector.LEADER_UNIT || candidateLeader() == chosenLeader());
+            boolean empty = i != NEW_GROUP && unitCount(i) == 0;
             g.fill(x, y, x + UNIT_W, y + UNIT_H, current ? 0xE0C8A040 : i == hoveredUnit ? 0xC0505050 : 0xB0202020);
             UnitType type = i > 0 && i <= UnitType.COUNT ? UnitType.byId(i) : null;
             ItemStack icon = type != null ? UNIT_ICONS.computeIfAbsent(type, t -> new ItemStack(t.icon()))
@@ -564,6 +573,7 @@ public class CommandWheelScreen extends Screen {
             if (icon == null) {
                 String label = i == NEW_GROUP ? "+" : i == Selector.ALL
                         ? Component.translatable("screen.villagerarmy.wheel.all").getString()
+                        : i == Selector.LEADER_UNIT ? shortName(candidateLeader().getRank().abbreviation())
                         : shortName(ClientArmyCache.unitName(i).getString());
                 int color = current ? 0xFF202020 : empty ? DIM : i == NEW_GROUP ? GREEN : WHITE;
                 g.drawString(font, label, x + (UNIT_W - font.width(label)) / 2, y + (UNIT_H - 8) / 2, color, false);
@@ -584,13 +594,58 @@ public class CommandWheelScreen extends Screen {
             g.renderComponentTooltip(font, List.of(Component.translatable("screen.villagerarmy.wheel.new_group"),
                     Component.translatable("screen.villagerarmy.wheel.new_group.tip").withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
         } else if (hoveredUnit >= 0) {
-            List<Component> lines = new ArrayList<>(List.of(ClientArmyCache.unitName(hoveredUnit),
-                    Component.translatable("screen.villagerarmy.wheel.count", ClientArmyCache.count(hoveredUnit))));
+            RecruitEntity leader = hoveredUnit == Selector.LEADER_UNIT ? candidateLeader() : null;
+            List<Component> lines = new ArrayList<>(List.of(leader != null ? UnitInfo.leaderUnitName(leader) : unitName(hoveredUnit),
+                    Component.translatable("screen.villagerarmy.wheel.count", leader != null ? leaderUnitSize(leader) : unitCount(hoveredUnit))));
+            if (leader != null) lines.add(Component.translatable("screen.villagerarmy.wheel.leader_unit.tip").withStyle(ChatFormatting.GRAY));
             if (Selector.isCustom(hoveredUnit)) {
                 lines.add(Component.translatable("screen.villagerarmy.wheel.group.tip").withStyle(ChatFormatting.GRAY));
             }
             g.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
+    }
+
+    /** The leader the crosshair is on, if it is one of the player's soldiers leading a unit. */
+    @Nullable
+    private RecruitEntity lookedLeader() {
+        return lookedEntity instanceof RecruitEntity recruit && isLeaderOfMine(recruit) ? recruit : null;
+    }
+
+    /** The leader whose unit is chosen now, if it is still around and still leads one. */
+    @Nullable
+    private RecruitEntity chosenLeader() {
+        if (minecraft == null || minecraft.level == null) return null;
+        return minecraft.level.getEntity(leaderId) instanceof RecruitEntity recruit && isLeaderOfMine(recruit) ? recruit : null;
+    }
+
+    /** The leader the unit button stands for: the one looked at, or else the one already chosen. */
+    @Nullable
+    private RecruitEntity candidateLeader() {
+        RecruitEntity looked = lookedLeader();
+        return looked != null ? looked : unit == Selector.LEADER_UNIT ? chosenLeader() : null;
+    }
+
+    private boolean isLeaderOfMine(RecruitEntity recruit) {
+        UnitInfo info = UnitInfo.of(recruit);
+        return recruit.isAlive() && minecraft.player != null && recruit.isOwnedBy(minecraft.player) && info != null && info.leads();
+    }
+
+    private static int leaderUnitSize(RecruitEntity leader) {
+        UnitInfo info = UnitInfo.of(leader);
+        return info == null ? 1 : info.size();
+    }
+
+    /** A selector's name, including a leader's unit. */
+    private Component unitName(int selector) {
+        RecruitEntity leader = selector == Selector.LEADER_UNIT ? chosenLeader() : null;
+        return leader != null ? UnitInfo.leaderUnitName(leader) : ClientArmyCache.unitName(selector);
+    }
+
+    /** How many soldiers a selector reaches, including a leader's unit. */
+    private int unitCount(int selector) {
+        if (selector != Selector.LEADER_UNIT) return ClientArmyCache.count(selector);
+        RecruitEntity leader = candidateLeader();
+        return leader == null ? 0 : leaderUnitSize(leader);
     }
 
     /** A group's name cut down to fit its button. */

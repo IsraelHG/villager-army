@@ -10,6 +10,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.villagerarmy.VillagerArmy;
 import com.villagerarmy.army.ArmyData;
+import com.villagerarmy.army.ChainOfCommand;
 import com.villagerarmy.data.RecruitClass;
 import com.villagerarmy.data.RecruitClassManager;
 import com.villagerarmy.entity.Rank;
@@ -20,6 +21,7 @@ import com.villagerarmy.order.OrderService;
 import com.villagerarmy.order.OrderType;
 import com.villagerarmy.order.Selector;
 import com.villagerarmy.spawning.VillageRecruitSpawner;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -71,6 +73,7 @@ public final class RecruitCommands {
         }
 
         root.then(Commands.literal("list").executes(RecruitCommands::list));
+        root.then(Commands.literal("units").executes(RecruitCommands::units));
 
         root.then(Commands.literal("group")
                 .then(Commands.literal("list").executes(RecruitCommands::listGroups))
@@ -210,6 +213,65 @@ public final class RecruitCommands {
         Component result = OrderService.execute(player, order, unit);
         ctx.getSource().sendSuccess(() -> result, false);
         return OrderService.recruitsInRange(player, unit).size();
+    }
+
+    /** Most lines {@code /recruits units} prints before it stops. */
+    private static final int MAX_UNIT_LINES = 60;
+
+    /** Shows the chain of command: each leader with its unit, and the soldiers under it. */
+    private static int units(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ChainOfCommand.refresh(player.server, player.getUUID());
+        List<ChainOfCommand.Node> roots = ChainOfCommand.roots(player.getUUID());
+        if (roots.isEmpty()) {
+            ctx.getSource().sendFailure(Component.translatable("command.villagerarmy.units.none"));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.translatable("command.villagerarmy.units.title").withStyle(ChatFormatting.GOLD), false);
+        int[] lines = {0};
+        List<ChainOfCommand.Node> loose = new java.util.ArrayList<>();
+        for (ChainOfCommand.Node root : roots) {
+            if (root.children().isEmpty() && root.role() != ChainOfCommand.Role.LEADER) loose.add(root);
+            else printUnit(ctx.getSource(), root, 0, lines);
+        }
+        if (!loose.isEmpty()) {
+            ctx.getSource().sendSuccess(() -> Component.translatable("command.villagerarmy.units.loose", names(loose))
+                    .withStyle(ChatFormatting.GRAY), false);
+        }
+        return roots.size();
+    }
+
+    private static void printUnit(CommandSourceStack source, ChainOfCommand.Node node, int depth, int[] lines) {
+        if (lines[0]++ >= MAX_UNIT_LINES) {
+            if (lines[0] == MAX_UNIT_LINES + 1) source.sendSuccess(() -> Component.literal("  ..."), false);
+            return;
+        }
+        RecruitEntity soldier = node.soldier();
+        String indent = "  ".repeat(depth);
+        Component who = Component.literal(indent + soldier.getRank().abbreviation() + " " + soldier.getBaseName());
+        Component line = node.role() == ChainOfCommand.Role.STAFF
+                ? Component.translatable("command.villagerarmy.units.staff", who)
+                : Component.translatable("command.villagerarmy.units.leader", who,
+                        Component.translatable(node.echelon().translationKey()), node.size());
+        source.sendSuccess(() -> line.copy().withStyle(node.role() == ChainOfCommand.Role.STAFF ? ChatFormatting.AQUA : ChatFormatting.YELLOW), false);
+        List<ChainOfCommand.Node> members = new java.util.ArrayList<>();
+        for (ChainOfCommand.Node child : node.children()) {
+            if (child.role() == ChainOfCommand.Role.MEMBER && child.children().isEmpty()) members.add(child);
+            else printUnit(source, child, depth + 1, lines);
+        }
+        if (!members.isEmpty() && lines[0]++ < MAX_UNIT_LINES) {
+            Component list = Component.literal("  ".repeat(depth + 1)).append(names(members));
+            source.sendSuccess(() -> list.copy().withStyle(ChatFormatting.GRAY), false);
+        }
+    }
+
+    private static Component names(List<ChainOfCommand.Node> nodes) {
+        StringBuilder text = new StringBuilder();
+        for (ChainOfCommand.Node node : nodes) {
+            if (!text.isEmpty()) text.append(", ");
+            text.append(node.soldier().getRank().abbreviation()).append(' ').append(node.soldier().getBaseName());
+        }
+        return Component.literal(text.toString());
     }
 
     private static int list(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {

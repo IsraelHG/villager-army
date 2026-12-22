@@ -119,7 +119,6 @@ public final class Quivers {
         return taken;
     }
 
-    /** Puts arrows in a quiver as far as they fit; returns what's left over. */
     /** Moves arrows from {@code pack} into the quiver while it has room. Returns how many moved. */
     public static int refill(IItemHandler quiver, net.minecraft.world.Container pack) {
         int moved = 0;

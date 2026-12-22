@@ -16,6 +16,7 @@ import java.util.function.Supplier;
  * Client to server: give an order. {@code recruitId} targets one recruit (from its screen);
  * {@link #ALL_IN_RANGE} gives it to every recruit in range of one unit type, or all of them
  * ({@link UnitType#ALL}), from the command wheel.
+ * With {@link com.villagerarmy.order.Selector#LEADER_UNIT}, {@code recruitId} is the soldier whose unit gets the order.
  */
 public record IssueOrderPacket(OrderType order, int unit, int recruitId) {
     public static final int ALL_IN_RANGE = -1;
@@ -41,7 +42,11 @@ public record IssueOrderPacket(OrderType order, int unit, int recruitId) {
             if (player == null) return;
             int unit = com.villagerarmy.order.Selector.isValid(packet.unit) ? packet.unit : com.villagerarmy.order.Selector.ALL;
             Component result;
-            if (packet.recruitId == ALL_IN_RANGE) {
+            if (unit == com.villagerarmy.order.Selector.LEADER_UNIT) {
+                // A leader's unit: recruitId is the leader.
+                if (!(player.level().getEntity(packet.recruitId) instanceof RecruitEntity leader)) return;
+                result = OrderService.executeForUnit(player, packet.order, leader);
+            } else if (packet.recruitId == ALL_IN_RANGE) {
                 result = OrderService.execute(player, packet.order, unit);
             } else {
                 if (!(player.level().getEntity(packet.recruitId) instanceof RecruitEntity recruit)

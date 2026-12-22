@@ -120,7 +120,7 @@ public final class ArmorShare {
     }
 
     private static boolean higherRank(RecruitEntity a, RecruitEntity b) {
-        if (a.getRank() != b.getRank()) return a.getRank().ordinal() > b.getRank().ordinal();
+        if (a.getRank() != b.getRank()) return a.getRank().seniority() > b.getRank().seniority();
         return a.getExperienceLevel() > b.getExperienceLevel();
     }
 

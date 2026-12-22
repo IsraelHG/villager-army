@@ -117,7 +117,7 @@ public final class FileDiscipline {
 
     /** Higher rank first, then higher level, then health. */
     private static final Comparator<RecruitEntity> SENIOR = Comparator
-            .comparingInt((RecruitEntity r) -> r.getRank().ordinal())
+            .comparingInt((RecruitEntity r) -> r.getRank().seniority())
             .thenComparingInt(RecruitEntity::getExperienceLevel)
             .thenComparingDouble(RecruitEntity::getHealth)
             .reversed();

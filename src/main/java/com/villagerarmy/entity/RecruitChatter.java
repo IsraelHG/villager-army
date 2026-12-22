@@ -47,7 +47,12 @@ public final class RecruitChatter {
         HAND_UP(6, Relation.UP, Relation.PEER), ACCEPT_UP(6, Relation.DOWN, Relation.PEER),
         GIVE_ARMOR(6, Relation.values()), THANKS_ARMOR(6, Relation.values()),
         ARMOR_UP(8, Relation.UP, Relation.PEER), ARMOR_ACCEPT(8, Relation.DOWN, Relation.PEER),
-        WORST_GEAR_REPLY(10, Relation.DOWN, Relation.PEER);
+        WORST_GEAR_REPLY(10, Relation.DOWN, Relation.PEER),
+        // Rank abilities and skills.
+        RALLY(8), FOCUS(6), HORN_CALL(6), HEAL(8), REPAIR(6), LAMP(5), LEARNED(8), SPECIALTY_CHOSEN(6),
+        SKILL_READY(6), SPECIALTY_READY(6),
+        // Patrol routes.
+        ROUTE_START(8), ROUTE_ROUND(8), ROUTE_RESUME(6), ROUTE_DONE(5), ROUTE_OFF_DUTY(6), ROUTE_ON_DUTY(6), ROUTE_LOST(5);
 
         private final int variants;
         /** For lines said to a comrade, the relations there are lines for; empty for everything else. */
@@ -71,7 +76,8 @@ public final class RecruitChatter {
         /** Lines the owner needs to hear: these always go to chat, whatever the soldier's rank. */
         public boolean important() {
             return switch (this) {
-                case NO_FOOD, NO_AMMO, STUCK, WEAPON_BROKE, NO_WEAPON, LOW_HEALTH, PROMOTED, DEMOTED, TO_COMMANDER -> true;
+                case NO_FOOD, NO_AMMO, STUCK, WEAPON_BROKE, NO_WEAPON, LOW_HEALTH, PROMOTED, DEMOTED, TO_COMMANDER,
+                        SKILL_READY, SPECIALTY_READY, ROUTE_LOST -> true;
                 default -> false;
             };
         }
@@ -85,7 +91,6 @@ public final class RecruitChatter {
         }
     }
 
-    /** Minimum gap between any two lines from the same army, in ticks. */
     /** How a speaker stands with whoever it's talking to. */
     public enum Relation {
         /** Talking to a higher tier: Sergeant, Corporal, Staff Sergeant and so on. */
@@ -115,6 +120,8 @@ public final class RecruitChatter {
     public static final int GROUP_CALLS = 8;
     /** Answers from the rest of the group. */
     public static final int GROUP_CALL_REPLIES = 12;
+    /** Lines for a soldier taking over the unit of a leader who fell. */
+    public static final int TAKE_COMMAND = 8;
     /** The commander counts as arriving after being at least this far away... */
     private static final double COMMANDER_AWAY = 24.0D;
     /** ...and then coming this close. */
@@ -144,7 +151,6 @@ public final class RecruitChatter {
     private boolean warnedLowHealth;
     private boolean commanderAway = true;
     /** A line to say a few seconds from now: a reply in a conversation, or a thank-you. */
-    /** A line waiting to be said, a few seconds from now. */
     private static final class Pending {
         final Component line;
         int seconds;
@@ -315,7 +321,7 @@ public final class RecruitChatter {
     }
 
     private static boolean outranks(RecruitEntity a, RecruitEntity b) {
-        if (a.getRank() != b.getRank()) return a.getRank().ordinal() > b.getRank().ordinal();
+        if (a.getRank() != b.getRank()) return a.getRank().seniority() > b.getRank().seniority();
         return a.getExperienceLevel() > b.getExperienceLevel();
     }
 

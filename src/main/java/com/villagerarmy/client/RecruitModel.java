@@ -119,6 +119,8 @@ public class RecruitModel extends HumanoidModel<RecruitEntity> {
     @Override
     public void setupAnim(RecruitEntity recruit, float limbSwing, float limbSwingAmount, float ageInTicks,
                           float netHeadYaw, float headPitch) {
+        // Sneaking along a recorded patrol route.
+        this.crouching = recruit.isCrouching();
         super.setupAnim(recruit, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
         robe.visible = recruit.getItemBySlot(EquipmentSlot.LEGS).isEmpty();
         if (recruit.isUsingItem()) {

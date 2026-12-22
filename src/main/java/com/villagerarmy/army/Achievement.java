@@ -60,6 +60,8 @@ public enum Achievement {
     COVERED_COMRADE("covered_comrade", Kind.DEED, 1.0F, 4),
     /** Came through the battle alive with a quarter of its health or less. */
     HELD_ON("held_on", Kind.DEED, 2.0F, 0),
+    /** Killed a dangerous enemy: a ravager, evoker, witch, boss or anything with 80 or more health. */
+    DANGEROUS_FOE("dangerous_foe", Kind.DEED, 5.0F, 0),
 
     // ------------------------------------------------------------ awards, the best in a battle
     MOST_DAMAGE("most_damage", Kind.AWARD, 5.0F, 0, DAMAGE, 10.0F, false),

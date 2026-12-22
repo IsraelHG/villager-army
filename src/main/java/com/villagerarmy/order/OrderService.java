@@ -2,6 +2,8 @@ package com.villagerarmy.order;
 
 import com.villagerarmy.Config;
 import com.villagerarmy.army.ArmyData;
+import com.villagerarmy.army.ChainOfCommand;
+import com.villagerarmy.army.RankAbilities;
 import com.villagerarmy.entity.RecruitChatter;
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.UnitType;
@@ -9,6 +11,8 @@ import com.villagerarmy.entity.order.Formation;
 import com.villagerarmy.entity.trait.Stat;
 import com.villagerarmy.entity.order.MovementMode;
 import com.villagerarmy.entity.order.Stance;
+import com.villagerarmy.item.PatrolOrdersItem;
+import com.villagerarmy.patrol.PatrolRoute;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -18,6 +22,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -27,6 +32,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -58,9 +64,23 @@ public final class OrderService {
 
     /** The player's recruits within {@code r} blocks that answer to the selector {@code unit}. */
     public static List<RecruitEntity> recruitsInRange(ServerPlayer player, int unit, double r) {
-        return player.level().getEntitiesOfClass(RecruitEntity.class, player.getBoundingBox().inflate(r),
-                recruit -> recruit.isAlive() && recruit.isOwnedBy(player)
-                        && Selector.matches(recruit, unit));
+        List<RecruitEntity> heard = player.level().getEntitiesOfClass(RecruitEntity.class, player.getBoundingBox().inflate(r),
+                recruit -> recruit.isAlive() && recruit.isOwnedBy(player));
+        // Leaders pass the order on to their soldiers further out.
+        if (Config.ORDER_RELAY.get()) heard = ChainOfCommand.relay(player, heard);
+        return heard.stream().filter(recruit -> Selector.matches(recruit, unit)).toList();
+    }
+
+    /**
+     * Gives an order to the unit led by {@code leader}: the leader and everyone under it within Follow
+     * me range of the commander.
+     */
+    public static Component executeForUnit(ServerPlayer player, OrderType order, RecruitEntity leader) {
+        if (!leader.isOwnedBy(player) || !leader.isAlive()) return Component.translatable("order.villagerarmy.result.none_in_range");
+        double reach = Math.max(Config.COMMAND_RADIUS.get(), Config.FOLLOW_RADIUS.get());
+        List<RecruitEntity> unit = ChainOfCommand.subtree(leader).stream()
+                .filter(r -> r.level() == player.level() && r.distanceToSqr(player) <= reach * reach).toList();
+        return execute(player, order, unit);
     }
 
     /** Gives an order to the player's recruits in range (one unit type, or all) and returns the message to show. */
@@ -80,6 +100,51 @@ public final class OrderService {
                 : rest.get(leader.getRandom().nextInt(rest.size()));
         leader.getChatter().answerGroupCall(Selector.name(unit, com.villagerarmy.army.ArmyData.get(player.server),
                 player.getUUID()), other);
+    }
+
+    /** Ticks between soldiers setting off when they walk a route in file. */
+    static final int ROUTE_FILE_GAP_TICKS = 40;
+
+    /**
+     * Walk route: the route on the Patrol Orders in the commander's hand goes to every soldier chosen.
+     * On a loop they spread out evenly along it, so the whole round is covered; otherwise they walk
+     * it in file, a couple of seconds apart, starting from the point nearest them.
+     */
+    public static Component assignRoute(ServerPlayer player, List<RecruitEntity> recruits) {
+        ItemStack orders = PatrolOrdersItem.held(player);
+        PatrolRoute route = orders.isEmpty() ? null : PatrolOrdersItem.getRoute(orders);
+        if (route == null || route.isEmpty()) return Component.translatable("order.villagerarmy.result.no_route");
+        if (!route.isIn(player.level())) return Component.translatable("message.villagerarmy.route.other_dimension");
+        List<RecruitEntity> soldiers = new ArrayList<>(recruits);
+        if (route.mode() == PatrolRoute.Mode.LOOP && soldiers.size() > 1) {
+            int[] starts = spreadAlong(route, soldiers.size());
+            for (int i = 0; i < soldiers.size(); i++) soldiers.get(i).walkRoute(route.copy(), starts[i], 0);
+        } else {
+            int start = route.nearestIndex(centroid(soldiers));
+            Vec3 first = route.get(start).position();
+            soldiers.sort(Comparator.comparingDouble(r -> r.position().distanceToSqr(first)));
+            for (int i = 0; i < soldiers.size(); i++) {
+                soldiers.get(i).walkRoute(route.copy(), start, i * ROUTE_FILE_GAP_TICKS);
+            }
+        }
+        return Component.translatable("order.villagerarmy.result.route", PatrolOrdersItem.displayName(route), soldiers.size());
+    }
+
+    /** Points that split a route into {@code count} stretches of about the same length. */
+    public static int[] spreadAlong(PatrolRoute route, int count) {
+        double total = route.length() + route.get(route.size() - 1).distanceTo(route.get(0));
+        int[] starts = new int[count];
+        double walked = 0.0D;
+        int index = 0;
+        for (int i = 0; i < count; i++) {
+            double wanted = total * i / count;
+            while (index < route.size() - 1 && walked < wanted) {
+                walked += route.get(index).distanceTo(route.get(index + 1));
+                index++;
+            }
+            starts[i] = index;
+        }
+        return starts;
     }
 
     /** Gives an order to specific recruits, which the caller has checked belong to the player. */
@@ -103,6 +168,9 @@ public final class OrderService {
             });
             case HOLD -> recruits.forEach(r -> r.holdAt(r.blockPosition(), player.getYRot()));
             case PATROL -> recruits.forEach(r -> r.patrolAround(player.blockPosition()));
+            case ROUTE -> {
+                return assignRoute(player, recruits);
+            }
             case FORWARD, BACKWARD -> {
                 Vec3 facing = Vec3.directionFromRotation(0.0F, player.getYRot()).normalize();
                 Vec3 shift = facing.scale(order == OrderType.FORWARD ? STEP_DISTANCE : -STEP_DISTANCE);
@@ -209,13 +277,15 @@ public final class OrderService {
         // then carry on fighting as usual.
         BlockPos pos = lookedAtBlock(player);
         if (pos == null) return Component.translatable("order.villagerarmy.result.no_target");
-        if (enemiesInArea(player.level(), Vec3.atBottomCenterOf(pos)).isEmpty()) {
+        // With a Major or above along, the order covers twice the ground.
+        double radius = RankAbilities.attackAreaRadius(recruits, ATTACK_AREA_RADIUS);
+        if (enemiesInArea(player.level(), Vec3.atBottomCenterOf(pos), radius).isEmpty()) {
             return Component.translatable("order.villagerarmy.result.area_clear");
         }
         long until = player.level().getGameTime() + ATTACK_AREA_TICKS;
         for (RecruitEntity recruit : recruits) {
-            recruit.getOrders().setAttackArea(pos, until);
-            enemiesInArea(player.level(), Vec3.atBottomCenterOf(pos)).stream().filter(recruit::canAttack)
+            recruit.getOrders().setAttackArea(pos, until, radius);
+            enemiesInArea(player.level(), Vec3.atBottomCenterOf(pos), radius).stream().filter(recruit::canAttack)
                     .min(Comparator.comparingDouble(recruit::distanceToSqr))
                     .ifPresent(recruit::setTarget);
         }
@@ -225,7 +295,11 @@ public final class OrderService {
 
     /** Hostile mobs inside an attack area. */
     public static List<LivingEntity> enemiesInArea(Level level, Vec3 center) {
-        double r = ATTACK_AREA_RADIUS;
+        return enemiesInArea(level, center, ATTACK_AREA_RADIUS);
+    }
+
+    /** Hostile mobs within {@code r} blocks of an attack area's center. */
+    public static List<LivingEntity> enemiesInArea(Level level, Vec3 center, double r) {
         return level.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(r, 4.0D, r),
                 e -> e.isAlive() && e instanceof Enemy && e.position().distanceToSqr(center.x, e.getY(), center.z) <= r * r);
     }
@@ -253,7 +327,7 @@ public final class OrderService {
     public static List<RecruitEntity> frontLineOrder(List<RecruitEntity> recruits) {
         Comparator<RecruitEntity> order = Comparator
                 .comparing((RecruitEntity r) -> r.isHoldingRangedWeapon())
-                .thenComparing(Comparator.comparingInt((RecruitEntity r) -> r.getRank().ordinal()).reversed())
+                .thenComparing(Comparator.comparingInt((RecruitEntity r) -> r.getRank().seniority()).reversed())
                 .thenComparing(Comparator.comparingDouble((RecruitEntity r) -> r.getHealth()).reversed())
                 .thenComparing(Comparator.comparingDouble((RecruitEntity r) -> r.getStats().score(Stat.VITALITY)).reversed())
                 .thenComparingInt(Entity::getId);
