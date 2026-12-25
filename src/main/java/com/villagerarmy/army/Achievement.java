@@ -62,6 +62,8 @@ public enum Achievement {
     HELD_ON("held_on", Kind.DEED, 2.0F, 0),
     /** Killed a dangerous enemy: a ravager, evoker, witch, boss or anything with 80 or more health. */
     DANGEROUS_FOE("dangerous_foe", Kind.DEED, 5.0F, 0),
+    /** Got a wounded comrade back on its feet. */
+    SAVED_COMRADE("saved_comrade", Kind.DEED, 4.0F, 12),
 
     // ------------------------------------------------------------ awards, the best in a battle
     MOST_DAMAGE("most_damage", Kind.AWARD, 5.0F, 0, DAMAGE, 10.0F, false),

@@ -2,6 +2,7 @@
   "weight": 10,
   "cost": 4,
   "health_bonus": 0,
+  "rank_bonus": { "attack_speed": 1 },
   "equipment": {
     "mainhand": "minecraft:wooden_sword"
   },

@@ -2,6 +2,7 @@
   "weight": 7,
   "cost": 5,
   "health_bonus": 0,
+  "rank_bonus": { "accuracy": 1.5, "draw_speed": 1 },
   "equipment": {
     "mainhand": "minecraft:bow"
   },

@@ -257,7 +257,7 @@ public final class PromotionBoard {
             case MERIT -> Component.translatable("message.villagerarmy.promote.merit", name, rankName(next),
                     record.merit(), (int) Math.ceil(next.meritRequired() * COMMANDER_MERIT_SHARE));
             case LEVEL -> Component.translatable("message.villagerarmy.promote.level", name, next.levelRequired(),
-                    rankName(soldier.getRank()), soldier.getExperienceLevel());
+                    soldier.getExperienceLevel());
             case SERVICE -> Component.translatable("message.villagerarmy.promote.service", name,
                     next.daysInServiceRequired(), rankName(next), record.daysInService(now));
             case GRADE -> Component.translatable("message.villagerarmy.promote.grade", name,

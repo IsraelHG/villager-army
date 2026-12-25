@@ -133,7 +133,7 @@ public final class ArmorShare {
         if (canChange(soldier, slot) && better(stack, soldier.getItemBySlot(slot), slot)) return true;
         if (!soldier.getBackpack().canAddItem(stack) || soldier.getOwnerUUID() == null) return false;
         return !soldier.level().getEntitiesOfClass(RecruitEntity.class, soldier.getBoundingBox().inflate(WANTED_RANGE),
-                other -> other != soldier && other.isAlive() && soldier.getOwnerUUID().equals(other.getOwnerUUID())
+                other -> other != soldier && other.isFit() && soldier.getOwnerUUID().equals(other.getOwnerUUID())
                         && canChange(other, slot) && better(stack, other.getItemBySlot(slot), slot)).isEmpty();
     }
 

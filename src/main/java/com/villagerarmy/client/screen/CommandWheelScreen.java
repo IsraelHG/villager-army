@@ -19,6 +19,7 @@ import com.villagerarmy.order.OrderCategory;
 import com.villagerarmy.order.OrderService;
 import com.villagerarmy.order.OrderType;
 import com.villagerarmy.order.Selector;
+import com.villagerarmy.registry.ModItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
@@ -93,6 +94,7 @@ public class CommandWheelScreen extends Screen {
     private static int leaderId = -1;
     private static final ItemStack MELEE_ICON = new ItemStack(Items.IRON_AXE);
     private static final ItemStack RANGED_ICON = new ItemStack(Items.ARROW);
+    private static final ItemStack MEDICS_ICON = new ItemStack(ModItems.BANDAGE.get());
 
     private final long openedAt = Util.getMillis();
     private int outerRadius;
@@ -351,7 +353,7 @@ public class CommandWheelScreen extends Screen {
     private record UnitButton(int selector, int x, int y) {}
 
     /**
-     * The buttons along the bottom: everyone, the unit types, melee and ranged on the first row, then
+     * The buttons along the bottom: everyone, the unit types, melee, ranged and medics on the first row, then
      * the commander's own groups and a "+" for a new one, as many rows as they need.
      */
     private List<UnitButton> unitButtons() {
@@ -554,7 +556,7 @@ public class CommandWheelScreen extends Screen {
     }
 
     /**
-     * The group buttons along the bottom: everyone, each unit type, melee, ranged, then the
+     * The group buttons along the bottom: everyone, each unit type, melee, ranged, medics, then the
      * commander's own groups and "+". The chosen one is gold, empty ones are dimmed.
      */
     private void drawUnits(GuiGraphics g, int mouseX, int mouseY) {
@@ -569,7 +571,8 @@ public class CommandWheelScreen extends Screen {
             g.fill(x, y, x + UNIT_W, y + UNIT_H, current ? 0xE0C8A040 : i == hoveredUnit ? 0xC0505050 : 0xB0202020);
             UnitType type = i > 0 && i <= UnitType.COUNT ? UnitType.byId(i) : null;
             ItemStack icon = type != null ? UNIT_ICONS.computeIfAbsent(type, t -> new ItemStack(t.icon()))
-                    : i == Selector.MELEE ? MELEE_ICON : i == Selector.RANGED ? RANGED_ICON : null;
+                    : i == Selector.MELEE ? MELEE_ICON : i == Selector.RANGED ? RANGED_ICON
+                    : i == Selector.MEDICS ? MEDICS_ICON : null;
             if (icon == null) {
                 String label = i == NEW_GROUP ? "+" : i == Selector.ALL
                         ? Component.translatable("screen.villagerarmy.wheel.all").getString()

@@ -133,11 +133,14 @@ public class HireScreen extends Screen {
         Rank rank = recruit.getRank();
         GuiDraw.fitted(g, font, Component.literal(rank.abbreviation() + " " + recruit.getBaseName()), x, y, width, GuiDraw.TEXT);
         y += 10;
-        GuiDraw.fitted(g, font, recruit.getRecruitClassName(), x, y, width, GuiDraw.LABEL);
+        GuiDraw.fitted(g, font, Component.translatable("screen.villagerarmy.hire.class_level", recruit.getRecruitClassName(),
+                recruit.getExperienceLevel()), x, y, width, GuiDraw.LABEL);
+        boolean overClass = GuiDraw.isOver(mouseX, mouseY, x, y - 1, width, 10);
 
         y += 12;
         int heartsY = y;
-        y += GuiDraw.hearts(g, x, y, recruit.getHealth(), recruit.getMaxHealth());
+        GuiDraw.healthBar(g, font, x, y, recruit.getHealth(), recruit.getMaxHealth());
+        y += 10;
         int armorPoints = Math.round(info.armor());
         if (armorPoints > 0) {
             GuiDraw.armor(g, x, y, armorPoints);
@@ -188,14 +191,15 @@ public class HireScreen extends Screen {
         if (!hoveredGear.isEmpty()) {
             g.renderTooltip(font, hoveredGear, mouseX, mouseY);
         } else if (overStats) {
-            g.renderComponentTooltip(font, GuiDraw.statsTooltip(stats), mouseX, mouseY);
-        } else if (overHearts) {
-            g.renderComponentTooltip(font, java.util.List.of(
-                    Component.translatable("screen.villagerarmy.stat.health.value",
-                            String.format(Locale.ROOT, "%.1f", recruit.getHealth()),
-                            String.format(Locale.ROOT, "%.0f", recruit.getMaxHealth())),
-                    Component.translatable("screen.villagerarmy.stat.armor.value", String.format(Locale.ROOT, "%.0f", info.armor()))),
+            g.renderComponentTooltip(font, GuiDraw.statsTooltip(recruit), mouseX, mouseY);
+        } else if (overClass && !info.perRank().getString().isEmpty()) {
+            g.renderComponentTooltip(font, java.util.List.of(recruit.getRecruitClassName(),
+                    Component.translatable("screen.villagerarmy.hire.per_rank", info.perRank()).withStyle(net.minecraft.ChatFormatting.AQUA)),
                     mouseX, mouseY);
+        } else if (overHearts) {
+            java.util.List<Component> lines = GuiDraw.healthTooltip(recruit);
+            lines.add(Component.translatable("screen.villagerarmy.stat.armor.value", String.format(Locale.ROOT, "%.0f", info.armor())));
+            g.renderComponentTooltip(font, lines, mouseX, mouseY);
         } else if (GuiDraw.isOver(mouseX, mouseY, left + 8 + 62 - RankInsignia.WIDTH - 2, top + 22, RankInsignia.WIDTH, RankInsignia.HEIGHT)) {
             g.renderTooltip(font, Component.translatable(rank.translationKey()).append(" (" + rank.payGradeLabel() + ")"), mouseX, mouseY);
         }

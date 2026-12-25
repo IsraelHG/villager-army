@@ -2,6 +2,7 @@
   "weight": 6,
   "cost": 6,
   "health_bonus": 4,
+  "rank_bonus": { "knockback_resistance": 2, "armor": 1 },
   "equipment": {
     "mainhand": "minecraft:wooden_sword",
     "offhand": "minecraft:shield"

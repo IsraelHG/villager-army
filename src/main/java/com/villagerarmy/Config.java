@@ -33,6 +33,7 @@ public final class Config {
 
     // Recruits
     public static final ForgeConfigSpec.ConfigValue<String> OWNER_TITLE;
+    public static final ForgeConfigSpec.BooleanValue ALWAYS_SHOW_NAMES;
     public static final ForgeConfigSpec.BooleanValue SPEECH_BUBBLES;
     public static final ForgeConfigSpec.BooleanValue SPEECH_IN_CHAT;
     public static final ForgeConfigSpec.BooleanValue BATTLE_REPORTS;
@@ -41,6 +42,20 @@ public final class Config {
     // Combat
     public static final ForgeConfigSpec.BooleanValue CREDIT_KILLS;
     public static final ForgeConfigSpec.BooleanValue FRIENDLY_FIRE;
+
+    // Leveling
+    public static final ForgeConfigSpec.DoubleValue XP_MULTIPLIER;
+    public static final ForgeConfigSpec.DoubleValue HEALTH_PER_LEVEL;
+    public static final ForgeConfigSpec.DoubleValue RANK_HEALTH_PERCENT;
+    public static final ForgeConfigSpec.DoubleValue RANK_DAMAGE;
+    public static final ForgeConfigSpec.DoubleValue RANK_ARMOR_PERCENT;
+    public static final ForgeConfigSpec.DoubleValue RANK_KNOCKBACK_PERCENT;
+    public static final ForgeConfigSpec.BooleanValue CLASS_BONUSES;
+
+    // Wounded
+    public static final ForgeConfigSpec.BooleanValue WOUNDED;
+    public static final ForgeConfigSpec.IntValue BLEED_OUT_SECONDS;
+    public static final ForgeConfigSpec.BooleanValue FIRST_AID;
 
     // Commands
     public static final ForgeConfigSpec.IntValue COMMAND_RADIUS;
@@ -117,6 +132,9 @@ public final class Config {
         b.push("recruits");
         OWNER_TITLE = b.comment("What recruits call you when they answer an order, as in \"I will follow you, Commander!\".")
                 .define("ownerTitle", "Commander");
+        ALWAYS_SHOW_NAMES = b.comment("Show a soldier's name and rank insignia whenever you can see it. When off, the name only shows",
+                        "while you look straight at it, and the insignia the rest of the time.")
+                .define("alwaysShowNames", true);
         SPEECH_BUBBLES = b.comment("Show what recruits say in a speech bubble above their heads.")
                 .define("speechBubbles", true);
         SPEECH_IN_CHAT = b.comment("Also send what your NCOs (Corporal and up) say to your chat. Lower ranks only use speech bubbles;",
@@ -135,6 +153,36 @@ public final class Config {
                 .define("creditKillsToOwner", true);
         FRIENDLY_FIRE = b.comment("Let recruits' arrows hurt their owner. Recruits never hurt each other, and you can't hurt your own.")
                 .define("friendlyFire", false);
+        b.pop();
+
+        b.push("leveling");
+        XP_MULTIPLIER = b.comment("How much XP soldiers get. 2 is twice as much.")
+                .defineInRange("xpMultiplier", 1.0D, 0.1D, 100.0D);
+        HEALTH_PER_LEVEL = b.comment("Health each level adds for a soldier with average Vitality (2 is a heart). There is no top level.",
+                        "The best Vitality gets a quarter more, the worst a quarter less.")
+                .defineInRange("healthPerLevel", 1.0D, 0.0D, 20.0D);
+        RANK_HEALTH_PERCENT = b.comment("How much of its health, in percent, each rank adds.")
+                .defineInRange("rankHealthPercent", 4.0D, 0.0D, 100.0D);
+        RANK_DAMAGE = b.comment("Damage each rank adds, with any weapon.")
+                .defineInRange("rankDamage", 0.25D, 0.0D, 10.0D);
+        RANK_ARMOR_PERCENT = b.comment("How much of the armor it wears, in percent, each rank adds.")
+                .defineInRange("rankArmorPercent", 4.0D, 0.0D, 100.0D);
+        RANK_KNOCKBACK_PERCENT = b.comment("Knockback resistance each rank adds, in percent. At 100 in total nothing pushes a soldier back.")
+                .defineInRange("rankKnockbackPercent", 2.0D, 0.0D, 100.0D);
+        CLASS_BONUSES = b.comment("Each class also gets better at its own trade with every rank, like accuracy for a Bowman.",
+                        "The amounts are in the class files, so a data pack can change them.")
+                .define("classBonuses", true);
+        b.pop();
+
+        b.push("wounded");
+        WOUNDED = b.comment("A hired soldier that takes a killing blow goes down wounded instead of dying, and can be patched up.",
+                        "Turn this off and soldiers die straight away.")
+                .define("enabled", true);
+        BLEED_OUT_SECONDS = b.comment("Seconds a wounded soldier has before it bleeds out. Going down again within 10 minutes halves it.")
+                .defineInRange("bleedOutSeconds", 120, 15, 3600);
+        FIRST_AID = b.comment("Soldiers who aren't Medics give first aid too, once the fighting around them is over.",
+                        "Turn this off to leave it to Medics and yourself.")
+                .define("soldiersGiveFirstAid", true);
         b.pop();
 
         b.push("commands");

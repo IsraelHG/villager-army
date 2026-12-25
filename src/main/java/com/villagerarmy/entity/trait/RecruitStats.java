@@ -14,7 +14,7 @@ import net.minecraft.util.RandomSource;
  * raises and takes a quarter from the one it lowers. The score then scales a bonus:
  * <table>
  *   <tr><th>Stat</th><th>At score 1</th></tr>
- *   <tr><td>Vitality</td><td>+6 max health</td></tr>
+ *   <tr><td>Vitality</td><td>+6 max health, and a quarter more health from every level</td></tr>
  *   <tr><td>Strength</td><td>+2 attack damage</td></tr>
  *   <tr><td>Agility</td><td>+10% speed</td></tr>
  *   <tr><td>Aim</td><td>half the arrow spread</td></tr>
@@ -74,6 +74,14 @@ public final class RecruitStats {
     public float healthBonus() {
         // Whole half-hearts, so the health bar doesn't show odd fractions.
         return Math.round(score(Stat.VITALITY) * MAX_HEALTH_BONUS * 2.0F) / 2.0F;
+    }
+
+    /**
+     * How much of the usual health each level adds, from Vitality: 1.25 for a perfect score, 0.75 for
+     * the worst, and an eighth more or less with a trait that raises or lowers it.
+     */
+    public float growthFactor() {
+        return 0.75F + 0.5F * score(Stat.VITALITY);
     }
 
     /** Extra attack damage from Strength. */

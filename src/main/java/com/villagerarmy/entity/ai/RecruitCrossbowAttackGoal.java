@@ -1,7 +1,9 @@
 package com.villagerarmy.entity.ai;
 
+import com.villagerarmy.data.ClassBonus;
 import com.villagerarmy.entity.RecruitEntity;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -96,7 +98,8 @@ public class RecruitCrossbowAttackGoal extends Goal {
             case CHARGING -> {
                 if (!recruit.isUsingItem()) {
                     state = State.UNLOADED;
-                } else if (recruit.getTicksUsingItem() >= CrossbowItem.getChargeDuration(crossbow)) {
+                } else if (recruit.getTicksUsingItem()
+                        >= Mth.ceil(CrossbowItem.getChargeDuration(crossbow) / (1.0D + recruit.classBonus(ClassBonus.DRAW_SPEED)))) {
                     recruit.stopUsingItem();
                     CrossbowItem.setCharged(crossbow, true);
                     recruit.playSound(SoundEvents.CROSSBOW_LOADING_END, 1.0F, 1.0F);

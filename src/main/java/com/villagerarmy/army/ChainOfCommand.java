@@ -111,7 +111,7 @@ public final class ChainOfCommand {
         public int size() { return size; }
 
         boolean usable() {
-            return soldier.isAlive() && !soldier.isRemoved();
+            return soldier.isFit() && !soldier.isRemoved();
         }
     }
 

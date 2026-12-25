@@ -1,6 +1,7 @@
 package com.villagerarmy.entity.skill;
 
 import com.villagerarmy.army.RankAbilities;
+import com.villagerarmy.data.ClassBonus;
 import com.villagerarmy.entity.Rank;
 import com.villagerarmy.entity.RecruitChatter;
 import com.villagerarmy.entity.RecruitEntity;
@@ -132,6 +133,19 @@ public final class SkillEffects {
         }
     }
 
+    /**
+     * How much quicker a Medic patches up the wounded: more with Triage, in a warrant officer's hands,
+     * and for the Medic class with every rank.
+     */
+    public float medicPower() {
+        return power() * healingBonus() * (training().has(Skill.TRIAGE) ? 1.5F : 1.0F);
+    }
+
+    /** How much more the soldier's bandages and dressings do because of its class: 1 is no change. */
+    public float healingBonus() {
+        return 1.0F + (float) recruit.classBonus(ClassBonus.HEALING);
+    }
+
     /** How much of a hit the soldier takes after its skills: 1 is all of it. */
     public float incomingMultiplier(DamageSource source) {
         Training training = training();
@@ -147,7 +161,7 @@ public final class SkillEffects {
         UUID owner = recruit.getOwnerUUID();
         if (owner == null) return false;
         return !recruit.level().getEntitiesOfClass(RecruitEntity.class, recruit.getBoundingBox().inflate(SHIELD_WALL_RANGE),
-                r -> r != recruit && r.isAlive() && owner.equals(r.getOwnerUUID()) && r.hasShield()).isEmpty();
+                r -> r != recruit && r.isFit() && owner.equals(r.getOwnerUUID()) && r.hasShield()).isEmpty();
     }
 
     // ---------------------------------------------------------------- shooting
@@ -311,7 +325,7 @@ public final class SkillEffects {
                 .min(Comparator.comparingDouble(r -> r.getHealth() / r.getMaxHealth()))
                 .orElse(null);
         if (patient == null) return;
-        float amount = 2.0F * power();
+        float amount = 2.0F * power() * healingBonus();
         if (triage && patient.getHealth() < patient.getMaxHealth() * 0.5F) amount *= 2.0F;
         patient.heal(amount);
         if (recruit.level() instanceof ServerLevel level) {

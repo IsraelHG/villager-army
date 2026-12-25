@@ -79,6 +79,9 @@ public final class BattleTracker {
         final Map<net.minecraft.world.entity.EntityType<?>, Integer> kinds = new LinkedHashMap<>();
         /** Names of the soldiers who fell. */
         final List<String> fallen = new ArrayList<>();
+        /** How often a soldier went down, and how often one was patched up. */
+        int wounded;
+        int saved;
 
         Battle(long now) {
             this.start = now;
@@ -111,6 +114,17 @@ public final class BattleTracker {
     /** Called when a soldier lands a critical hit. */
     public static void recordCrit(RecruitEntity recruit) {
         record(recruit, Achievement.CRIT, 1.0F);
+    }
+
+    /** Counts a soldier going down. */
+    public static void recordWounded(RecruitEntity recruit) {
+        if (fighter(recruit) != null) BATTLES.get(recruit.getOwnerUUID()).wounded++;
+    }
+
+    /** Counts a wounded soldier getting back up. After the battle has ended there's nothing left to count. */
+    public static void recordSaved(RecruitEntity recruit) {
+        Battle battle = recruit.getOwnerUUID() == null ? null : BATTLES.get(recruit.getOwnerUUID());
+        if (battle != null) battle.saved++;
     }
 
     /** Records damage dealt by soldiers, and counts soldiers who are hit as fighting. */
@@ -255,6 +269,10 @@ public final class BattleTracker {
         if (duration < REPORT_MIN_TICKS && battle.enemiesDown < 2) return;
         player.sendSystemMessage(Component.translatable("report.villagerarmy.header", formatDuration(duration),
                 battle.enemiesDown, fighters.size()).withStyle(ChatFormatting.GOLD));
+        if (battle.wounded > 0) {
+            player.sendSystemMessage(Component.translatable("report.villagerarmy.wounded", battle.wounded, battle.saved,
+                    battle.fallen.size()).withStyle(ChatFormatting.GRAY));
+        }
         winners.forEach((award, winner) -> player.sendSystemMessage(Component.translatable(
                 "report.villagerarmy.award." + award.id(), winner.name,
                 String.valueOf(Math.round(winner.points(award.rankedBy())))).withStyle(ChatFormatting.GRAY)));

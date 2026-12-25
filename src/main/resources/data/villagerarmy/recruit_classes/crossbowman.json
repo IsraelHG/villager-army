@@ -2,6 +2,7 @@
   "weight": 5,
   "cost": 7,
   "health_bonus": 0,
+  "rank_bonus": { "draw_speed": 1.5 },
   "equipment": {
     "mainhand": "minecraft:crossbow"
   },

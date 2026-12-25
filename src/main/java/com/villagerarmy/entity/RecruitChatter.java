@@ -3,6 +3,7 @@ package com.villagerarmy.entity;
 import com.villagerarmy.Config;
 import com.villagerarmy.entity.order.MovementMode;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 
 import javax.annotation.Nullable;
@@ -34,7 +35,7 @@ public final class RecruitChatter {
      */
     public enum Topic {
         IDLE(30), NIGHT(10), RAIN(6), FOLLOW(12), PATROL(12), HOLD(12), FOR_HIRE(10),
-        ATTACK(14), AREA_ATTACK(6), KILL(12), BATTLE_OVER(8), EAT(10), HURT(10), NO_FOOD(5), NO_AMMO(5),
+        ATTACK(14), AREA_ATTACK(6), PROTECT(6), KILL(12), BATTLE_OVER(8), EAT(10), HURT(10), NO_FOOD(5), NO_AMMO(5),
         LEVEL_UP(6), HIRED(8), PROMOTED(8), DEMOTED(4),
         LEAP(5), STUCK(5), WEAPON_BROKE(5), NO_WEAPON(6), NEW_WEAPON(5),
         LOW_HEALTH(6), SHARE_FOOD(6), THANKS_FOOD(6), SHARE_ARROWS(6), THANKS_ARROWS(6),
@@ -54,8 +55,11 @@ public final class RecruitChatter {
         // Patrol routes.
         ROUTE_START(8), ROUTE_ROUND(8), ROUTE_RESUME(6), ROUTE_DONE(5), ROUTE_OFF_DUTY(6), ROUTE_ON_DUTY(6), ROUTE_LOST(5),
         // Supplies.
-        RESTOCK(6), UPKEEP_EMPTY(5), ARMORY_DRAW(8), ARMORY_STORE(8), SUPPLY_START(6), SUPPLY_LOAD(8), SUPPLY_DROP(10),
-        SUPPLY_OUT(5), SUPPLY_STUCK(5);
+        RESTOCK(6), STORE_EXTRA(6), UPKEEP_EMPTY(5), ARMORY_DRAW(8), ARMORY_STORE(8), SUPPLY_START(6), SUPPLY_LOAD(8), SUPPLY_DROP(10),
+        SUPPLY_OUT(5), SUPPLY_STUCK(5),
+        // Wounded soldiers and the ones who help them. Most of these are said to a comrade.
+        DOWN(10), CALL_MEDIC(10), MEDIC_COMING(10), RESCUE_COMING(8), DRAGGING(8), PATCHING(10), PATCHED_UP(12),
+        THANKS_COMMANDER(8), THANKS_BANDAGE(6), LOST(8), NO_BANDAGES(5);
 
         private final int variants;
         /** For lines said to a comrade, the relations there are lines for; empty for everything else. */
@@ -275,6 +279,20 @@ public final class RecruitChatter {
         if (say(topic, ARMY_GAP_EVENT)) idleCooldown = Math.max(idleCooldown, 200);
     }
 
+    /**
+     * Says a line straight away, however much everyone else is talking: a soldier that's down doesn't
+     * wait its turn. {@code to} is the comrade it's said to, or null.
+     */
+    public void shout(Topic topic, @Nullable RecruitEntity to) {
+        markSpoken();
+        recruit.say(to == null ? line(topic, recruit.getRandom()) : lineTo(topic, to), null);
+    }
+
+    /** A random line on a topic, said to nobody in particular. */
+    public static Component line(Topic topic, RandomSource random) {
+        return Component.translatable(topic.key(1 + random.nextInt(topic.variants)), Config.OWNER_TITLE.get());
+    }
+
     /** Sometimes remarks on a kill. */
     public void onKill() {
         if (recruit.getRandom().nextInt(3) == 0) event(Topic.KILL);
@@ -459,7 +477,7 @@ public final class RecruitChatter {
     }
 
     private boolean sameArmy(RecruitEntity other) {
-        if (other == recruit || !other.isAlive() || other.getTarget() != null || other.isSleeping()) return false;
+        if (other == recruit || !other.isFit() || other.getTarget() != null || other.isSleeping()) return false;
         UUID mine = recruit.getOwnerUUID();
         return mine == null ? !other.isHired() : mine.equals(other.getOwnerUUID());
     }
@@ -488,7 +506,7 @@ public final class RecruitChatter {
         java.util.Iterator<Pending> it = pending.iterator();
         while (it.hasNext()) {
             Pending next = it.next();
-            boolean partnerGone = next.partner != null && (!next.partner.isAlive()
+            boolean partnerGone = next.partner != null && (!next.partner.isFit()
                     || next.partner.distanceToSqr(recruit) > 16.0D * 16.0D);
             if (partnerGone) {
                 it.remove();

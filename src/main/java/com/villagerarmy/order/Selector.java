@@ -19,8 +19,10 @@ public final class Selector {
     public static final int MELEE = UnitType.COUNT + 1;
     /** Bowmen and crossbowmen, mounted or not. */
     public static final int RANGED = UnitType.COUNT + 2;
+    /** Everyone whose first or second specialty is Medic. */
+    public static final int MEDICS = RANGED + 1;
     /** Selectors below this are built in. */
-    public static final int BUILT_IN = RANGED + 1;
+    public static final int BUILT_IN = MEDICS + 1;
     /**
      * The unit led by one soldier, picked by looking at it on the command wheel. The order carries
      * the leader, so this alone matches no one (see {@link com.villagerarmy.order.OrderService#executeForUnit}).
@@ -46,7 +48,7 @@ public final class Selector {
         return selector - CUSTOM_BASE;
     }
 
-    /** Whether the selector is everyone, a unit type, melee, ranged or a custom group. */
+    /** Whether the selector is everyone, a unit type, melee, ranged, medics or a custom group. */
     public static boolean isValid(int selector) {
         return selector >= 0 && selector < BUILT_IN || selector == LEADER_UNIT || isCustom(selector);
     }
@@ -57,6 +59,7 @@ public final class Selector {
         if (selector == LEADER_UNIT) return false;
         if (selector == MELEE) return !recruit.usesQuiver();
         if (selector == RANGED) return recruit.usesQuiver();
+        if (selector == MEDICS) return recruit.isMedic();
         if (isCustom(selector)) return recruit.getCustomGroup() == groupOf(selector);
         return recruit.getUnitType().id() == selector;
     }
@@ -65,6 +68,7 @@ public final class Selector {
     public static Component builtInName(int selector) {
         if (selector == MELEE) return Component.translatable("unit.villagerarmy.melee");
         if (selector == RANGED) return Component.translatable("unit.villagerarmy.ranged");
+        if (selector == MEDICS) return Component.translatable("unit.villagerarmy.medics");
         UnitType type = UnitType.byId(selector);
         return Component.translatable(type == null ? "unit.villagerarmy.all" : type.translationKey());
     }
@@ -73,6 +77,7 @@ public final class Selector {
     public static String commandName(int selector) {
         if (selector == MELEE) return "melee";
         if (selector == RANGED) return "ranged";
+        if (selector == MEDICS) return "medics";
         UnitType type = UnitType.byId(selector);
         return type == null ? "all" : type.commandName();
     }

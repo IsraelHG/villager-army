@@ -1,6 +1,7 @@
 package com.villagerarmy.entity.ai;
 
 import com.villagerarmy.entity.RecruitEntity;
+import com.villagerarmy.entity.order.MovementMode;
 import com.villagerarmy.entity.order.Stance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.target.TargetGoal;
@@ -29,6 +30,8 @@ public class RecruitDefendOwnerGoal extends TargetGoal {
         if (owner == null) return false;
         attacker = owner.getLastHurtByMob();
         int timestamp = owner.getLastHurtByMobTimestamp();
+        // A guard doesn't walk off and leave its ward to help far away.
+        if (attacker != null && recruit.getMode() == MovementMode.PROTECT && !recruit.isWithinLeash(attacker.position())) return false;
         return timestamp != lastTimestamp && attacker != null
                 && recruit.canAttack(attacker) && canAttack(attacker, TargetingConditions.DEFAULT);
     }

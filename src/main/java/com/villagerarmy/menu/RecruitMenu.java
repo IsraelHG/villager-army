@@ -6,6 +6,9 @@ import com.villagerarmy.army.PromotionBoard;
 import com.villagerarmy.army.PromotionRequirements;
 import com.villagerarmy.entity.Rank;
 import com.villagerarmy.entity.Quivers;
+import com.villagerarmy.data.ClassBonus;
+import com.villagerarmy.data.RecruitClassManager;
+import com.villagerarmy.entity.Growth;
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.ServiceRecord;
 import com.villagerarmy.registry.ModMenus;
@@ -72,7 +75,13 @@ public class RecruitMenu extends AbstractContainerMenu {
     private static final int DATA_CHECK_MASK = DATA_TARGET + 2;
     /** What it has and what it needs for each requirement, four slots each (two wide values). */
     private static final int DATA_CHECKS = DATA_TARGET + 3;
-    private static final int DATA_COUNT = DATA_CHECKS + 4 * PromotionRequirements.Kind.values().length;
+    /** Damage its rank adds, in hundredths. */
+    public static final int DATA_RANK_DAMAGE = DATA_CHECKS + 4 * PromotionRequirements.Kind.values().length;
+    /** Knockback resistance its rank adds, in tenths of a percent. */
+    public static final int DATA_RANK_KNOCKBACK = DATA_RANK_DAMAGE + 1;
+    /** What each {@link ClassBonus} comes to at its rank, in hundredths. */
+    private static final int DATA_CLASS_BONUS = DATA_RANK_DAMAGE + 2;
+    private static final int DATA_COUNT = DATA_CLASS_BONUS + ClassBonus.values().length;
     /** Data slots travel as shorts, so a wide value is split into two slots of 15 bits. */
     private static final int WIDE_BITS = 15;
     private static final int WIDE_MASK = (1 << WIDE_BITS) - 1;
@@ -176,6 +185,12 @@ public class RecruitMenu extends AbstractContainerMenu {
                     case DATA_ATTACK_TENTHS -> tenths(recruit.getAttributeValue(Attributes.ATTACK_DAMAGE));
                     case DATA_ARMOR_TENTHS -> tenths(recruit.getAttributeValue(Attributes.ARMOR));
                     default -> {
+                        if (index == DATA_RANK_DAMAGE) yield clamp((int) Math.round(Growth.rankDamage(recruit.getRank()) * 100.0D));
+                        if (index == DATA_RANK_KNOCKBACK) yield tenths(Growth.rankKnockbackResistance(recruit.getRank()) * 100.0D);
+                        if (index >= DATA_CLASS_BONUS && index < DATA_COUNT) {
+                            yield clamp((int) Math.round(100.0D * Growth.classBonus(RecruitClassManager.getOrFallback(recruit.getRecruitClassId()),
+                                    ClassBonus.values()[index - DATA_CLASS_BONUS], recruit.getRank())));
+                        }
                         if (index >= DATA_ACHIEVEMENTS && index < DATA_TARGET) {
                             yield clamp(Math.round(recruit.getServiceRecord().total(Achievement.values()[index - DATA_ACHIEVEMENTS])));
                         }
@@ -185,7 +200,7 @@ public class RecruitMenu extends AbstractContainerMenu {
                             if (index == DATA_APPROVAL) yield target != null && PromotionRequirements.needsApproval(target) ? 1 : 0;
                             yield checks[0];
                         }
-                        if (index >= DATA_CHECKS && index < DATA_COUNT) {
+                        if (index >= DATA_CHECKS && index < DATA_RANK_DAMAGE) {
                             refresh();
                             int offset = index - DATA_CHECKS;
                             int value = checks[1 + offset / 2];
@@ -210,6 +225,13 @@ public class RecruitMenu extends AbstractContainerMenu {
     /** The soldier's merit, put back together from its two slots. */
     public int merit() {
         return getData(DATA_MERIT) | getData(DATA_MERIT_HIGH) << WIDE_BITS;
+    }
+
+    /** What the soldier's class gives it at its rank, in the units of its class file. */
+    public java.util.Map<ClassBonus, Double> classBonuses() {
+        java.util.Map<ClassBonus, Double> bonuses = new java.util.EnumMap<>(ClassBonus.class);
+        for (ClassBonus bonus : ClassBonus.values()) bonuses.put(bonus, getData(DATA_CLASS_BONUS + bonus.ordinal()) / 100.0D);
+        return bonuses;
     }
 
     /** The rank the soldier is up for: a commission or warrant when it has earned one, else the next rank. */

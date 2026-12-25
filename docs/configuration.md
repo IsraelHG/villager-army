@@ -36,6 +36,7 @@ Everything is in `config/villagerarmy-common.toml`. The file explains each optio
 | Option | Default | What it does |
 |---|---|---|
 | `ownerTitle` | Commander | What soldiers call you |
+| `alwaysShowNames` | true | Name and insignia over every soldier you can see. When off, the name only shows while you look at it |
 | `speechBubbles` | true | Speech bubbles above their heads |
 | `speechInChat` | true | NCOs also speak in chat. Alerts always do |
 | `battleReports` | true | A short report after each battle |
@@ -88,6 +89,28 @@ Everything is in `config/villagerarmy-common.toml`. The file explains each optio
 | `armoryStock` | 2 | Pieces of each kind of gear it keeps in each armory |
 | `supplyDutyRange` | 128 | How far from its post it works |
 
+### leveling
+
+| Option | Default | What it does |
+|---|---|---|
+| `xpMultiplier` | 1.0 | How much XP soldiers get. 2 is twice as much |
+| `healthPerLevel` | 1.0 | Health each level adds with average Vitality (2 is a heart) |
+| `rankHealthPercent` | 4.0 | How much more of its health each rank adds, in percent |
+| `rankDamage` | 0.25 | Damage each rank adds |
+| `rankArmorPercent` | 4.0 | How much more each rank gets out of the armor it wears, in percent |
+| `rankKnockbackPercent` | 2.0 | Knockback resistance each rank adds, in percent |
+| `classBonuses` | true | Classes get better at their own trade with every rank |
+
+Soldiers you already have follow these as soon as their chunk loads again.
+
+### wounded
+
+| Option | Default | What it does |
+|---|---|---|
+| `enabled` | true | Hired soldiers go down wounded instead of dying. Off, they die straight away |
+| `bleedOutSeconds` | 120 | How long a wounded soldier has. Going down again within 10 minutes halves it |
+| `soldiersGiveFirstAid` | true | Soldiers who aren't Medics help too, once the fighting is over |
+
 ## Making your own recruit classes
 
 Drop a JSON file into `data/<namespace>/recruit_classes/` in a data pack:
@@ -97,6 +120,7 @@ Drop a JSON file into `data/<namespace>/recruit_classes/` in a data pack:
   "weight": 5,
   "cost": 12,
   "health_bonus": 6,
+  "rank_bonus": { "knockback_resistance": 2, "armor": 1 },
   "equipment": {
     "mainhand": ["minecraft:iron_sword"],
     "offhand": ["minecraft:shield"],
@@ -108,5 +132,12 @@ Drop a JSON file into `data/<namespace>/recruit_classes/` in a data pack:
 ```
 
 `weight` is how often the class shows up in villages compared to the others. If a slot lists more
-than one item, one gets picked at random. To give the class a name, add
+than one item, one gets picked at random.
+
+`rank_bonus` is what the class gets better at with every rank, and you can leave it out. There's `attack_speed`,
+`knockback_resistance`, `armor`, `accuracy`, `draw_speed` (bows and crossbows) and `healing`, all in percent, and
+`toughness` in points. Some mods that change how armor works ignore toughness, so I'd go for `armor`.
+
+Add
+`"specialty": "medic"` (or any other specialty) for a class that comes already trained. To give the class a name, add
 `recruit_class.<namespace>.<file name>` to `assets/<namespace>/lang/en_us.json`.

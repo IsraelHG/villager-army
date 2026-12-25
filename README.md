@@ -28,21 +28,26 @@ works with them, but nothing depends on them.
 6. To guard a town, craft Patrol Orders, record a walk around it, and right-click a soldier with them.
 7. To keep a base fed and armed, mark a chest with Upkeep on the wheel's Logistics page, place an
    Armory, and put a soldier on Supply duty.
+8. When a soldier goes down, hold right-click on it to patch it up, or bring a Medic along who'll do it.
 
 ## What's in it
 
 - Soldiers worth picking. Each one has its own trait and its own potential in health, strength,
   speed and aim, so it pays to look around a village before you spend your emeralds.
+- Bodyguards for anyone. Look at a player, a villager or any other mob, and your soldiers go with it and keep it safe.
+- Levels with no end. A soldier keeps its level for life and gets tougher with every one.
 - A command wheel. Move, hold, follow, attack, form up, change stance. Give an order to everyone,
   to one kind of soldier, to a group you made, or to one leader's unit.
 - Real ranks. Private to General, with warrant officers in between. Promotion is slow and has to
   be earned in battle.
 - A chain of command. Soldiers sort themselves into fire teams, squads and platoons, and their
   leaders pass your orders on.
+- Wounded, not dead. A soldier that falls can be dragged out and patched up by a Medic, a comrade or
+  you, if somebody gets there in time.
 - Specialties. Eight of them, from Medic to Engineer, with 24 skills to choose from.
 - Patrol routes. Walk a route once and your soldiers walk it the way you did.
 - Supplies that run themselves. Shared food and arrow chests, armories for gear, and soldiers who
-  keep them all stocked.
+  keep them all stocked and put back what they don't need.
 - Soldiers who look after each other. They share food and arrows, and pass better weapons and
   armor up the ranks.
 - Something to say. Over 2,600 lines of dialogue that change with rank and with what's going on.
@@ -55,6 +60,7 @@ works with them, but nothing depends on them.
 | [Orders and movement](docs/orders.md) | The command wheel, stances, groups, formations, how soldiers get around |
 | [Patrol routes](docs/patrols.md) | Recording a route, waypoints, guard posts and shifts |
 | [Ranks and promotions](docs/ranks.md) | Every rank and what it takes, specialties, the chain of command, merit |
+| [Wounded and Medics](docs/wounded.md) | Going down, first aid, Medics and bandages |
 | [Supplies](docs/supplies.md) | Upkeep chests, armories and supply duty |
 | [Configuration](docs/configuration.md) | Every config option, and adding your own classes |
 | [Design notes](docs/design-notes.md) | Why things work the way they do |

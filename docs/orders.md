@@ -5,14 +5,14 @@
 Look at a spot or a mob first, then hold X. The pointer starts in the middle: move it
 toward a command and let go of X to give it. Let go without pointing at anything and the wheel stays
 open for clicking. Pages are tabs along the top (or scroll), and the wheel shows what the order will
-target. Along the bottom you pick who listens: everyone, one unit type, all melee, all ranged, or
+target. Along the bottom you pick who listens: everyone, one unit type, all melee, all ranged, your Medics, or
 one of your own groups (digits pick them too).
 
 | Page | Orders |
 |---|---|
 | Movement | Move here, Follow me, Wander, Hold position, Forward, Backward, Back to position, Patrol the area, Roam when idle |
 | Stance | Passive, Defensive, Aggressive, Raid (see [Stances](#stances)) |
-| Combat | Attack, Forget targets, Protect, Fire at will, Hold fire, Shields up/down, Strategic fire |
+| Combat | Attack, Forget targets, Follow and protect (see [Protecting someone](#protecting-someone)), Fire at will, Hold fire, Shields up/down, Strategic fire |
 | Formation | Loose, Line, Column, Square, Wedge, Circle |
 | Logistics | Upkeep, Clear upkeep, Main supply, Supply duty, Rest area, Mount, Dismount, Back to mount |
 
@@ -31,6 +31,27 @@ There are four:
 - Aggressive: attack any threat on sight (hostile mobs, or anything after you or your army) and join
   your fights.
 - Raid: attack every living thing in sight that isn't on your side, villagers included.
+
+## Protecting someone
+
+Look at whoever needs guarding, hold X and pick Follow and protect on the Combat page. It works on any living
+thing: another player, a villager, your horse, one of your own soldiers, or a mob from another mod. Pick a
+group along the bottom first if only some of your soldiers should go.
+
+- They go where it goes, each with a place of its own around it.
+- They don't wait for the first hit. Anything that's after it gets attacked within 24 blocks, and so does any
+  hostile mob that comes within 12 blocks in plain sight. Whatever hurts it comes first.
+- Swordsmen leave a creeper to the archers, unless it's going for the one they guard.
+- Nobody in your army attacks it, whatever their stance. You can protect a zombie if you like, but nobody has
+  told the zombie.
+- Medics bandage it when it's under half health.
+- If they lose sight of it (it's too far off to be loaded, in another dimension, or logged off), they wait where they
+  last saw it and tell you where that is. If it dies, they go back to following you.
+
+Passive soldiers turn Defensive when you give this order, since they couldn't protect anyone otherwise. Hover over
+the movement button on a soldier's screen to see who it's protecting. Any other movement order ends it.
+
+If you make mods: call `protect(LivingEntity)` on a `RecruitEntity`, on the server, and it's the same as the order.
 
 ## Groups
 

@@ -1,6 +1,7 @@
 package com.villagerarmy.hiring;
 
 import com.villagerarmy.Config;
+import com.villagerarmy.data.ClassBonus;
 import com.villagerarmy.data.RecruitClassManager;
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.network.ModNetwork;
@@ -12,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -46,7 +48,9 @@ public final class HiringService {
         int owned = recruitsOwnedBy(player, player.serverLevel());
         ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new OpenHireScreenPacket(
                 recruit.getId(), priceFor(recruit, owned), owned, Config.MAX_RECRUITS.get(),
-                (float) recruit.getAttributeValue(Attributes.ATTACK_DAMAGE), recruit.getArmorValue()));
+                (float) recruit.getAttributeValue(Attributes.ATTACK_DAMAGE), recruit.getArmorValue(),
+                Config.CLASS_BONUSES.get() ? ClassBonus.describeAll(RecruitClassManager.getOrFallback(recruit.getRecruitClassId()).rankBonuses())
+                        : Component.empty()));
     }
 
     /** Hires the recruit if the player can pay and has room in the army, and takes the emeralds. */

@@ -4,17 +4,38 @@
 
 There are three ladders: enlisted from Private (E-1) up to Command Sergeant Major (E-9), warrant
 officers from Warrant Officer 1 (W-1) to Chief Warrant Officer 5 (W-5), and officers from Second
-Lieutenant (O-1) to General (O-10). E-4 has both ranks, Specialist and Corporal. Every pay grade
-adds a heart (warrant officers start at eight extra hearts, officers at nine), and the insignia
-floats above your soldiers' heads and shows on their screen and the hire screen.
+Lieutenant (O-1) to General (O-10). E-4 has both ranks, Specialist and Corporal. The insignia shows
+beside your soldiers' names, on their screen and on the hire screen. You can read both from up to 64 blocks
+away, as long as nothing is in between.
+
+Every rank makes a soldier stronger: 0.25 more damage with any weapon, 4% more out of all the health it has
+and the armor it wears, and 2% knockback resistance. No armor means no armor bonus, so dress your officers
+well. On top of that, each [class](soldiers.md#classes) gets better at its own trade.
+
+A soldier keeps its [level](soldiers.md#levels) through a promotion, so the same step up is worth more to a
+veteran. Warrant officers and officers both start one step above Command Sergeant Major.
+
+| Rank | Damage | Health and armor | Knockback resistance |
+|---|---|---|---|
+| Private First Class | +0.5 | +8% | 4% |
+| Sergeant | +1.25 | +20% | 10% |
+| Sergeant First Class | +1.75 | +28% | 14% |
+| Command Sergeant Major | +2.75 | +44% | 22% |
+| Second Lieutenant, Warrant Officer 1 | +3 | +48% | 24% |
+| Colonel | +4.25 | +68% | 34% |
+| General | +5.25 | +84% | 42% |
+
+Full iron is 15 points, so a Sergeant gets 18 out of it and a General 27.6. The game itself stops counting
+armor at 30 points unless you have a mod that changes that.
+
+A demotion takes the rank's share away again, but never the level.
 
 ## Promotions
 
 Promotion is earned, and slowly. A promotion board sits once a minute and needs all of:
 
 - Merit from achievements, each weighed differently (see [Merit](#merit)).
-- A level at the current rank: level 3 to make PV2, one more for every rank after, and level 10 from
-  Master Sergeant up.
+- The [level](soldiers.md#levels) for it, from 3 for PV2 to 80 for a General.
 - Time in service and time at the current rank, both counted in in-game days, the same days as the
   day counter (a night slept through counts).
 - Battles fought, so rank means combat experience and not one lucky fight.
@@ -33,19 +54,19 @@ Promotion is earned, and slowly. A promotion board sits once a minute and needs 
 - A free place. An army only has so many of each rank: one specialist per 3 soldiers, one sergeant
   per 6, one master sergeant per 20, and a single Command Sergeant Major once you lead 50.
 
-| Rank | Merit | Days in service | Days at rank below | Battles | Days leading | Awards | Dangerous kills |
-|---|---|---|---|---|---|---|---|
-| Private (PV2) | 100 | 2 | 1 | 1 | | | |
-| Private First Class | 450 | 8 | 4 | 3 | | | |
-| Specialist / Corporal | 1,200 / 2,400 | 16 / 24 | 6 | 6 / 8 | | | |
-| Sergeant | 4,500 | 36 | 8 | 12 | 2 | | |
-| Staff Sergeant | 7,500 | 55 | 10 | 18 | 4 | 1 | |
-| Sergeant First Class | 12,000 | 75 | 12 | 25 | 6 | 2 | |
-| Master / First Sergeant | 18,000 / 25,000 | 100 / 120 | 16 | 35 / 45 | 8 / 10 | 3 / 4 | 1 / 2 |
-| Sergeant Major / Command Sergeant Major | 36,000 / 48,000 | 150 / 180 | 20 / 24 | 60 / 80 | 14 / 18 | 6 / 8 | 3 / 5 |
-| Warrant Officer 1 to Chief Warrant Officer 5 | 7,500 to 60,000 | 32 to 190 | 10 to 28 | 12 to 55 | | 1 to 6 | up to 3 |
-| Second Lieutenant to Colonel | 9,000 to 90,000 | 40 to 220 | 12 to 30 | 15 to 80 | 3 to 26 | 1 to 8 | up to 6 |
-| Brigadier General to General | 120,000 to 250,000 | 260 to 400 | 36 to 60 | 100 to 160 | 30 to 50 | 10 to 16 | 10 to 25 |
+| Rank | Level | Merit | Days in service | Days at rank below | Battles | Days leading | Awards | Dangerous kills |
+|---|---|---|---|---|---|---|---|---|
+| Private (PV2) | 3 | 100 | 2 | 1 | 1 | | | |
+| Private First Class | 6 | 450 | 8 | 4 | 3 | | | |
+| Specialist / Corporal | 9 / 12 | 1,200 / 2,400 | 16 / 24 | 6 | 6 / 8 | | | |
+| Sergeant | 15 | 4,500 | 36 | 8 | 12 | 2 | | |
+| Staff Sergeant | 20 | 7,500 | 55 | 10 | 18 | 4 | 1 | |
+| Sergeant First Class | 25 | 12,000 | 75 | 12 | 25 | 6 | 2 | |
+| Master / First Sergeant | 30 / 33 | 18,000 / 25,000 | 100 / 120 | 16 | 35 / 45 | 8 / 10 | 3 / 4 | 1 / 2 |
+| Sergeant Major / Command Sergeant Major | 36 / 40 | 36,000 / 48,000 | 150 / 180 | 20 / 24 | 60 / 80 | 14 / 18 | 6 / 8 | 3 / 5 |
+| Warrant Officer 1 to Chief Warrant Officer 5 | 26 to 45 | 7,500 to 60,000 | 32 to 190 | 10 to 28 | 12 to 55 | | 1 to 6 | up to 3 |
+| Second Lieutenant to Colonel | 28 to 55 | 9,000 to 90,000 | 40 to 220 | 12 to 30 | 15 to 80 | 3 to 26 | 1 to 8 | up to 6 |
+| Brigadier General to General | 60 to 80 | 120,000 to 250,000 | 260 to 400 | 36 to 60 | 100 to 160 | 30 to 50 | 10 to 16 | 10 to 25 |
 
 - Officers: a Sergeant or higher with the record for it can be commissioned as a Second Lieutenant
   instead of moving up the enlisted ranks, one per 10 soldiers. From there it's Lieutenant, Captain,
@@ -79,6 +100,7 @@ with `achievementWeights` in the config.
 | Achievement | Merit | Cap per battle |
 |---|---|---|
 | Shielding you: blocking an arrow aimed at you, or taking it | 4 | 12 |
+| Getting a wounded comrade back on its feet (also 10 XP) | 4 | 12 |
 | Killing something that was attacking you | 3 | 9 |
 | Fighting through a battle that lasts a minute or more | 2 | |
 | Coming through a battle alive on a quarter health or less | 2 | |
@@ -113,7 +135,7 @@ and it'll tell you so too).
 |---|---|
 | Infantry | Shield Wall (20% less damage beside another shield), Cleave (hits splash onto enemies next to the target), Charge (first hit on each enemy +50%) |
 | Marksman | Long Shot (faster, truer arrows), Headshot (one shot in five is a +50% critical), Thrifty (a third of shots cost no arrow) |
-| Medic | Field Dressing (heals the most hurt comrade nearby), Splash Healing (Regeneration for everyone around a badly hurt comrade), Triage (further reach, double healing on the badly hurt) |
+| Medic | Field Dressing (heals the most hurt comrade nearby), Splash Healing (Regeneration for everyone around a badly hurt comrade), Triage (further reach, double healing on the badly hurt, patches up the wounded half again as fast) |
 | Scout | Keen Eyes (enemies within 24 blocks glow), Quiet Step (noticed from half as far), Pathfinder (15% faster) |
 | Quartermaster | Rationing (comrades nearby get hungry 25% slower), Supply Run (shares from twice as far, twice as often), Field Repair (mends comrades' armor) |
 | Signal | Relay (passes orders to everyone within 48 blocks), Horn Call (Speed for everyone nearby when a fight starts), Long Line (passes orders to the whole army) |

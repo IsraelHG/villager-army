@@ -15,9 +15,24 @@ They fight off monsters and go after anyone who attacks a villager.
 
 ## Classes
 
-There are four classes to start with: Soldier, Shieldman, Bowman and Crossbowman. Each one has its own gear
+There are five classes to start with: Soldier, Shieldman, Bowman, Crossbowman and Medic. Each one has its own gear
 and price. Classes come from data packs, so you can
 [add your own](configuration.md#making-your-own-recruit-classes).
+
+Every class also gets better at its own trade with each rank:
+
+| Class | Each rank | As a Sergeant | As a General |
+|---|---|---|---|
+| Soldier | 1% attack speed | 5% | 21% |
+| Shieldman | 2% knockback resistance, 1% more from its armor | 10%, 5% | 42%, 21% |
+| Bowman | 1.5% accuracy, 1% draw speed | 7.5%, 5% | 31.5%, 21% |
+| Crossbowman | 1.5% loading speed | 7.5% | 31.5% |
+| Medic | 2% healing: quicker first aid, and more from bandages and Field Dressing | 10% | 42% |
+
+All of it comes on top of what the [rank](ranks.md) gives everyone.
+
+It goes by the class a soldier was hired as, not by what it's holding. A Bowman with a sword is still a Bowman,
+only a wasted one. Hover over the class on the hire screen, or over the rank on a soldier's screen, to see it.
 
 Recruits sort themselves into Infantry, Shieldmen, Bowmen, Crossbowmen and Cavalry by
 their gear, so you can order just your archers, or just your riders.
@@ -31,7 +46,7 @@ turns up in about one stat in thirty, so it's worth checking a few before you pa
 
 | Stat | What a perfect score gives |
 |---|---|
-| Vitality | 6 more health (3 hearts) |
+| Vitality | 6 more health (3 hearts), and a quarter more health from every [level](#levels) |
 | Strength | 2 more attack damage |
 | Agility | 10% more speed |
 | Aim | Arrows and bolts spread half as much |
@@ -41,11 +56,40 @@ give your bows to soldiers with good Aim and put the ones with Strength and Vita
 
 ## Levels
 
-Levels are earned within each rank. Every soldier starts at level 1 and gains XP from its own kills:
-tougher enemies are worth more (a zombie about 9, an enderman 17, a ravager 37, a warden over 150,
-animals 1). Each level adds half a point of health and 2% damage, up to level 10. A promotion starts
-the levels again at 1, and higher ranks level up slower: each level costs half as much again per
-rank above Private.
+A level says how much a soldier has been through. It gains XP from its own kills, and tougher enemies are
+worth more (a zombie about 9, an enderman 17, a ravager 37, a warden over 150, animals 1). There's no last
+level, and a soldier keeps its level for life, promoted or demoted.
+
+Every level adds health, and Vitality decides how much:
+
+| Vitality | Health per level |
+|---|---|
+| S+ | 1.25 |
+| A | 1.19 |
+| B | 1.10 |
+| C | 1.01 |
+| D | 0.91 |
+| F- | 0.75 |
+
+A trait that raises Vitality adds about 0.12 to that, and one that lowers it takes as much away. At level 1
+that's nothing you'd notice. At level 50 it's more than ten hearts between the best and the worst.
+
+Each level takes more XP than the last, so nobody runs off to level 100 in an afternoon:
+
+| Level | XP in total | That many zombies |
+|---|---|---|
+| 10 | 744 | 80 |
+| 20 | 4,199 | 470 |
+| 30 | 12,354 | 1,400 |
+| 50 | 50,764 | 5,600 |
+| 100 | 369,039 | 41,000 |
+
+Damage and armor don't come from levels but from [rank](ranks.md). Soldiers for hire with a rank come with a
+level to match, a Sergeant at 15 for example.
+
+Hover over the health bar on a soldier's screen to see what its level and its rank add. Soldiers with more
+than 20 hearts heal faster to make up for it: food, bandages and potions give them the same share of their
+health as they'd give someone with 20.
 
 ## Everyday life
 
@@ -67,7 +111,8 @@ The inventory screen stays open while the recruit walks away from you.
 ## Sharing gear
 
 Soldiers look after each other. Every few seconds they even out their food, so a group where one has
-30 bread, one 14 and one 4 ends up with about 16 each, within a loaf or two. Soldiers without a bow
+30 bread, one 14 and one 4 ends up with 16 each. Nobody carries more than 64, and anything over that goes
+in an [upkeep chest](supplies.md#putting-extras-away). Soldiers without a bow
 pass the arrows they picked up to the archers, and archers even out among themselves the same way,
 handing over plain arrows before special ones. They thank each other for it.
 
@@ -103,9 +148,9 @@ They also use armories if you build one. See [Supplies](supplies.md).
 
 If you have a mod with quivers, bowmen and crossbowmen get a slot for one under the armor. Put a
 quiver in it, like the Supplementaries quiver, and the soldier shoots from it before using the
-arrows in its pack. Arrows it picks up go into the quiver first, and as the quiver empties it
-reloads from the pack ("Reloading quiver."). Plain arrows are kept at the front and shot first;
-tipped and spectral arrows wait for when the plain ones run out. Any quiver that stores its arrows
+arrows in its pack. Quivers are for plain arrows: the ones it picks up go in there first, and as the
+quiver empties it reloads from the pack ("Reloading quiver."). Tipped and spectral arrows stay in the pack
+until the plain ones run out. If there are special arrows in the quiver, they make room for plain ones. Any quiver that stores its arrows
 the standard Forge way works; the `villagerarmy:quivers` tag lists the ones it knows by name.
 
 ## How they fight
@@ -119,6 +164,9 @@ hits, and back away from a creeper that's about to blow.
 Bowmen and crossbowmen stick to their bows. They shoot the moment the weapon is fully charged, keep
 moving while they shoot, walk backwards when enemies close in, and step to one side to find a clear
 shot when a wall, a tree or a friend is in the way.
+
+A soldier that takes a killing blow goes down wounded instead of dying, and can be saved. See
+[Wounded soldiers and Medics](wounded.md).
 
 ## What they say
 

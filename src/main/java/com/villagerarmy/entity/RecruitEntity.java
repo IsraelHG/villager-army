@@ -2,6 +2,7 @@ package com.villagerarmy.entity;
 
 import com.mojang.datafixers.util.Pair;
 import com.villagerarmy.Config;
+import com.villagerarmy.data.ClassBonus;
 import com.villagerarmy.data.RecruitClass;
 import com.villagerarmy.data.RecruitClassManager;
 import com.villagerarmy.army.ArmyData;
@@ -10,6 +11,7 @@ import com.villagerarmy.army.ChainOfCommand;
 import com.villagerarmy.army.RankAbilities;
 import com.villagerarmy.compat.ActivationRange;
 import com.villagerarmy.entity.skill.SkillEffects;
+import com.villagerarmy.entity.skill.Specialty;
 import com.villagerarmy.entity.skill.Training;
 import com.villagerarmy.entity.ai.GapLeaper;
 import com.villagerarmy.entity.ai.RecruitArmoryGoal;
@@ -31,6 +33,7 @@ import com.villagerarmy.entity.ai.RecruitNavigation;
 import com.villagerarmy.entity.ai.RecruitDoorGoal;
 import com.villagerarmy.entity.ai.RecruitProtectGoal;
 import com.villagerarmy.entity.ai.RecruitProtectTargetGoal;
+import com.villagerarmy.entity.ai.RecruitRescueGoal;
 import com.villagerarmy.entity.ai.RecruitRestGoal;
 import com.villagerarmy.entity.ai.RecruitPatrolGoal;
 import com.villagerarmy.entity.ai.RecruitRoamGoal;
@@ -45,7 +48,9 @@ import com.villagerarmy.entity.order.RecruitOrders;
 import com.villagerarmy.entity.order.Stance;
 import com.villagerarmy.entity.trait.RecruitStats;
 import com.villagerarmy.hiring.HiringService;
+import com.villagerarmy.item.BandageItem;
 import com.villagerarmy.item.PatrolOrdersItem;
+import com.villagerarmy.medical.Wounds;
 import com.villagerarmy.patrol.PatrolRoute;
 import com.villagerarmy.supply.DepotType;
 import com.villagerarmy.supply.GearKind;
@@ -82,6 +87,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -178,10 +184,25 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     /** Carrying supplies between depots: shown as a barrel on its back. */
     private static final EntityDataAccessor<Boolean> CARRYING_LOAD =
             SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.BOOLEAN);
+    /** Seconds until a soldier that is down bleeds out, or 0 while it is on its feet. */
+    private static final EntityDataAccessor<Integer> BLEEDING =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.INT);
+    /** How far along its first aid is, in percent. */
+    private static final EntityDataAccessor<Integer> CARE =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<Component>> WARD_NAME =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.OPTIONAL_COMPONENT);
+    private static final EntityDataAccessor<Integer> LEVEL =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.INT);
+    /** Health each level adds. Synced because it depends on the server's settings. */
+    private static final EntityDataAccessor<Float> HEALTH_PER_LEVEL =
+            SynchedEntityData.defineId(RecruitEntity.class, EntityDataSerializers.FLOAT);
     /** Skill and rank bonuses on a single swing. */
     private static final UUID SKILL_BONUS_ID = UUID.fromString("f3a87c21-5d6e-4b19-8c04-7e2b9d1a6f58");
 
     public static final int BACKPACK_SIZE = 9;
+    /** How far behind a soldier the comrade it drags lies. */
+    private static final double DRAG_DISTANCE = 1.3D;
     private static final double ORB_PICKUP_RANGE = 1.5D;
     private static final int SPEECH_VARIANTS = 3;
     private static final double SPEECH_CHAT_RANGE_SQR = 48.0D * 48.0D;
@@ -190,9 +211,18 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     private static final UUID RANK_HEALTH_ID = UUID.fromString("e41a7c2d-93b5-4f08-b6d1-5a2c8e7f0b39");
     private static final UUID STAT_ATTACK_ID = UUID.fromString("e8a24c6b-1d3f-4b7a-9c52-3f6e8d1b0a27");
     private static final UUID LEVEL_HEALTH_ID = UUID.fromString("7c3e91a4-58d2-4f6b-a0e7-2b9d4c6f1e85");
+    /** Levels used to add damage. Only here to take that off soldiers saved before 1.4.0. */
     private static final UUID LEVEL_ATTACK_ID = UUID.fromString("b5f0d8e2-3a7c-4e19-8d64-1c2a9e7b5f03");
-    /** Levels run from 1 to this within each rank, and start again at 1 on every promotion. */
-    public static final int MAX_LEVEL = 10;
+    private static final UUID RANK_ATTACK_ID = UUID.fromString("2f7b6d90-c41e-4a35-9b8f-6e0d3a5c7142");
+    /** How far away a soldier's name can be read, and the ticks between checks if it's in view. */
+    private static final double NAME_RANGE = 64.0D;
+    private static final int NAME_CHECK_TICKS = 4;
+    private static final UUID RANK_KNOCKBACK_ID = UUID.fromString("0d4b8e17-59f2-4a6c-b371-8c2e6f5a9d04");
+    private static final UUID CLASS_KNOCKBACK_ID = UUID.fromString("c8e15a72-3b9d-4f04-9a68-71d0b6e4f25c");
+    private static final UUID CLASS_ARMOR_ID = UUID.fromString("e31c7f50-46ad-4b92-8f1e-2d95a08b6c73");
+    private static final UUID CLASS_TOUGHNESS_ID = UUID.fromString("5a90d3c6-e17f-4b28-8d45-f36b1c7e0a92");
+    private static final UUID CLASS_ATTACK_SPEED_ID = UUID.fromString("b72f4c01-8a6e-4d93-95ce-0e4a7d1f3b68");
+    private static final UUID RANK_ARMOR_ID = UUID.fromString("96c0e3f8-7a1d-4c62-8e5b-b04f2d9a6137");
     private static final UUID STAT_SPEED_ID = UUID.fromString("4a9d7f1c-6e2b-4d85-b3a1-9c0e5f7d2b46");
 
     private final SimpleContainer backpack = new SimpleContainer(BACKPACK_SIZE);
@@ -215,9 +245,11 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     private final RecruitCrossbowAttackGoal crossbowGoal = new RecruitCrossbowAttackGoal(this, MovementHelper.JOG, 20.0F);
 
     private String baseName = "";
-    private int experienceLevel = 1;
-    private float experienceProgress;
-    private int totalExperience;
+    /** Client side: whether the player has a clear view of the soldier, so its name shows. */
+    private boolean nameInView;
+    private int nameCheckedAt = -NAME_CHECK_TICKS;
+    /** All the XP it has ever earned. Its level follows from this. */
+    private long totalExperience;
     private final ServiceRecord service = new ServiceRecord();
 
     private int orbPickupDelay;
@@ -242,6 +274,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     private final StuckWatch stuckWatch = new StuckWatch(this);
     private final FileDiscipline fileDiscipline = new FileDiscipline(this);
     private final SkillEffects skills = new SkillEffects(this);
+    private final Wounds wounds = new Wounds(this);
+    private final WardGuard guard = new WardGuard(this);
 
     /** Creates a recruit with its own move control, backpack and helpers. */
     public RecruitEntity(EntityType<? extends RecruitEntity> type, Level level) {
@@ -298,12 +332,18 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         this.entityData.define(TRAINING, 0);
         this.entityData.define(UNIT_INFO, "");
         this.entityData.define(CARRYING_LOAD, false);
+        this.entityData.define(BLEEDING, 0);
+        this.entityData.define(CARE, 0);
+        this.entityData.define(LEVEL, 1);
+        this.entityData.define(WARD_NAME, Optional.empty());
+        this.entityData.define(HEALTH_PER_LEVEL, 1.0F);
     }
 
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
         this.goalSelector.addGoal(1, new RecruitDoorGoal(this));
+        this.goalSelector.addGoal(2, new RecruitRescueGoal(this));
         this.goalSelector.addGoal(2, new RecruitRestGoal(this));
         // Priority 3 is the attack goal, swapped between melee, bow and crossbow by reassessWeaponGoal().
         this.goalSelector.addGoal(4, new RecruitMountGoal(this));
@@ -363,7 +403,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     }
 
     /** Hostile mobs (except neutral ones that haven't been angered), and anything out to hurt us or ours. */
-    private boolean isThreat(LivingEntity entity) {
+    boolean isThreat(LivingEntity entity) {
         if (entity instanceof Enemy) {
             return !(entity instanceof NeutralMob neutral) || neutral.getRemainingPersistentAngerTime() > 0;
         }
@@ -411,6 +451,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
                         recruitClass.healthBonus(), AttributeModifier.Operation.ADDITION));
             }
         }
+        setTraining(Training.of(recruitClass.specialty(), null, 0));
+        applyGrowth();
         setHealth(getMaxHealth());
         reassessWeaponGoal();
     }
@@ -431,7 +473,45 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
                 // A mob's ground speed grows with the square of its speed attribute, so the square root
                 // makes the shown "+10% speed" really mean 10% faster.
                 Math.sqrt(1.0D + stats.speedBonus()) - 1.0D, AttributeModifier.Operation.MULTIPLY_BASE);
-        if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
+        applyGrowth();
+    }
+
+    /** Works out what the soldier's level and rank add to it (see {@link Growth}). */
+    private void applyGrowth() {
+        double perLevel = Growth.healthPerLevel(getStats());
+        this.entityData.set(HEALTH_PER_LEVEL, (float) perLevel);
+        Rank rank = getRank();
+        float before = getMaxHealth();
+        boolean full = getHealth() >= before;
+        applyStatModifier(Attributes.MAX_HEALTH, LEVEL_HEALTH_ID, "Recruit level", (getExperienceLevel() - 1) * perLevel,
+                AttributeModifier.Operation.ADDITION);
+        // Multiplies everything above: class, Vitality and levels.
+        applyStatModifier(Attributes.MAX_HEALTH, RANK_HEALTH_ID, "Recruit rank", Growth.rankHealth(rank),
+                AttributeModifier.Operation.MULTIPLY_BASE);
+        applyStatModifier(Attributes.ATTACK_DAMAGE, RANK_ATTACK_ID, "Recruit rank", Growth.rankDamage(rank),
+                AttributeModifier.Operation.ADDITION);
+        applyStatModifier(Attributes.ARMOR, RANK_ARMOR_ID, "Recruit rank", Growth.rankArmor(rank),
+                AttributeModifier.Operation.MULTIPLY_BASE);
+        applyStatModifier(Attributes.KNOCKBACK_RESISTANCE, RANK_KNOCKBACK_ID, "Recruit rank", Growth.rankKnockbackResistance(rank),
+                AttributeModifier.Operation.ADDITION);
+        applyStatModifier(Attributes.KNOCKBACK_RESISTANCE, CLASS_KNOCKBACK_ID, "Recruit class",
+                classBonus(ClassBonus.KNOCKBACK_RESISTANCE), AttributeModifier.Operation.ADDITION);
+        applyStatModifier(Attributes.ARMOR, CLASS_ARMOR_ID, "Recruit class",
+                classBonus(ClassBonus.ARMOR), AttributeModifier.Operation.MULTIPLY_BASE);
+        applyStatModifier(Attributes.ARMOR_TOUGHNESS, CLASS_TOUGHNESS_ID, "Recruit class",
+                classBonus(ClassBonus.TOUGHNESS), AttributeModifier.Operation.ADDITION);
+        applyStatModifier(Attributes.ATTACK_SPEED, CLASS_ATTACK_SPEED_ID, "Recruit class",
+                classBonus(ClassBonus.ATTACK_SPEED), AttributeModifier.Operation.MULTIPLY_BASE);
+        applyStatModifier(Attributes.ATTACK_DAMAGE, LEVEL_ATTACK_ID, "Recruit level", 0.0D, AttributeModifier.Operation.MULTIPLY_BASE);
+        // New health comes filled in; lost health takes what was in it along.
+        float after = getMaxHealth();
+        if (after > before && isFit()) setHealth(full ? after : getHealth() + after - before);
+        else if (getHealth() > after) setHealth(after);
+    }
+
+    /** What one of its class's bonuses comes to at its rank, ready to use: 0.05 for 5%. Server side. */
+    public double classBonus(ClassBonus bonus) {
+        return bonus.scaled(Growth.classBonus(RecruitClassManager.getOrFallback(getRecruitClassId()), bonus, getRank()));
     }
 
     private void applyStatModifier(Attribute attribute, UUID id, String name, double amount, AttributeModifier.Operation op) {
@@ -534,6 +614,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         } else if (other instanceof Player player && isOwnedBy(player)) {
             return true;
         }
+        // Nor does anyone in the army turn on someone it's protecting.
+        if (Wards.isWardOf(owner, other)) return true;
         return super.isAlliedTo(other);
     }
 
@@ -620,10 +702,34 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         getNavigation().stop();
     }
 
-    /** Orders the recruit to protect an entity. */
+    /**
+     * Orders the recruit to stay with someone and keep them safe: a player, an animal, any living thing
+     * from any mod. A passive recruit turns defensive, since it couldn't protect anyone otherwise. Other
+     * mods are welcome to call this on the server, for a worker that hires its own guards, say.
+     */
     public void protect(LivingEntity target) {
+        if (target == this) return;
         orders.setProtectTarget(target.getUUID());
         this.entityData.set(MODE, MovementMode.PROTECT.ordinal());
+        if (getStance() == Stance.PASSIVE) setStance(Stance.DEFENSIVE);
+        if (getTarget() == target) setTarget(null);
+        getNavigation().stop();
+        guard.start(target);
+    }
+
+    /** Looks after whoever the recruit was ordered to protect. */
+    public WardGuard getGuard() {
+        return guard;
+    }
+
+    /** The name of whoever the recruit protects, or null. Works on the client too. */
+    @Nullable
+    public Component getWardName() {
+        return this.entityData.get(WARD_NAME).orElse(null);
+    }
+
+    void setWardName(@Nullable Component name) {
+        this.entityData.set(WARD_NAME, Optional.ofNullable(name));
     }
 
     /** The entity the recruit protects, if it is loaded and alive; otherwise null. */
@@ -720,10 +826,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             }
             case HOLD -> orders.holdPos() == null ? null : Vec3.atBottomCenterOf(orders.holdPos());
             case WANDER -> orders.anchor() == null ? null : Vec3.atBottomCenterOf(orders.anchor());
-            case PROTECT -> {
-                LivingEntity target = getProtectTarget();
-                yield target == null ? null : target.position();
-            }
+            case PROTECT -> guard.position();
             case PATROL -> orders.patrolCenter() == null ? null : Vec3.atBottomCenterOf(orders.patrolCenter());
             case ROUTE -> orders.route() == null || orders.route().isEmpty() ? null
                     : orders.route().get(orders.routeIndex()).position();
@@ -809,10 +912,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         return stuckWatch;
     }
 
-    /** Sleeping recruits stay put: no goals run until they wake. */
+    /** Sleeping recruits stay put, and so do wounded ones: no goals run until they wake or get up. */
     @Override
     protected boolean isImmobile() {
-        return super.isImmobile() || isSleeping();
+        return super.isImmobile() || isSleeping() || isDown();
     }
 
     /** Sprinting is how recruits run: it adds the same 30% speed boost a player gets. */
@@ -827,7 +930,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         return Rank.byId(this.entityData.get(RANK));
     }
 
-    /** Sets the rank. Every pay grade above E-1 adds a heart: seasoned soldiers are tougher. */
+    /** Sets the rank, and with it the damage, armor and health that come with it. The soldier keeps its level. */
     public void setRank(Rank rank) {
         boolean changed = rank != getRank();
         this.entityData.set(RANK, rank.ordinal());
@@ -835,19 +938,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             if (changed) {
                 service.onRankChanged(ServiceRecord.clock(server));
                 setTraining(getTraining().fitTo(rank));
-                // A new rank starts again at level 1.
-                experienceLevel = 1;
-                experienceProgress = 0.0F;
-                applyLevelBonuses();
             }
             UUID owner = getOwnerUUID();
             if (owner != null) ArmyData.get(server.getServer()).enlist(owner, getUUID(), rank);
-            float before = getMaxHealth();
-            applyStatModifier(Attributes.MAX_HEALTH, RANK_HEALTH_ID, "Recruit rank", rank.healthBonus(),
-                    AttributeModifier.Operation.ADDITION);
-            // The new heart comes filled in; a lost one takes health with it.
-            if (getMaxHealth() > before) heal(getMaxHealth() - before);
-            else if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
+            applyGrowth();
         }
         refreshName();
     }
@@ -860,6 +954,12 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     /** Replaces the soldier's specialties and skills; the caller has checked the rules. */
     public void setTraining(Training training) {
         this.entityData.set(TRAINING, training.packed());
+    }
+
+    /** Whether the soldier is a Medic, by its first specialty or its second. */
+    public boolean isMedic() {
+        Training training = getTraining();
+        return training.primary() == Specialty.MEDIC || training.second() == Specialty.MEDIC;
     }
 
     /** What its skills do; see {@link SkillEffects}. */
@@ -920,6 +1020,12 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        // Anyone may help a soldier that is down, not just its commander.
+        if (isDown()) {
+            if (!this.level().isClientSide) wounds.treatedBy(player, hand);
+            return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
+        if (!this.level().isClientSide && wounds.isJustUp()) return InteractionResult.CONSUME;
         if (!isHired()) {
             if (player instanceof ServerPlayer serverPlayer) HiringService.openHireScreen(serverPlayer, this);
             return InteractionResult.sidedSuccess(this.level().isClientSide);
@@ -930,6 +1036,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
                 player.displayClientMessage(Component.translatable("message.villagerarmy.serves",
                         owner != null ? owner.getDisplayName() : Component.translatable("message.villagerarmy.someone")), true);
             }
+            return InteractionResult.sidedSuccess(this.level().isClientSide);
+        }
+        if (player.getItemInHand(hand).getItem() instanceof BandageItem && getHealth() < getMaxHealth()) {
+            if (!this.level().isClientSide) bandagedBy(player, player.getItemInHand(hand));
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }
         // Patrol Orders in hand: give it the route.
@@ -944,6 +1054,18 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
             cycleOrder(player);
         }
         return InteractionResult.sidedSuccess(this.level().isClientSide);
+    }
+
+    private void bandagedBy(Player player, ItemStack bandage) {
+        if (player.getCooldowns().isOnCooldown(bandage.getItem())) return;
+        player.getCooldowns().addCooldown(bandage.getItem(), 20);
+        if (!player.getAbilities().instabuild) bandage.shrink(1);
+        heal(BandageItem.HEALING);
+        this.playSound(SoundEvents.WOOL_PLACE, 0.8F, 1.2F);
+        if (this.level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.HEART, getX(), getY() + getBbHeight() + 0.2D, getZ(), 3, 0.3D, 0.2D, 0.3D, 0.0D);
+        }
+        chatter.event(RecruitChatter.Topic.THANKS_BANDAGE);
     }
 
     /** Opens the recruit's gear, backpack and stats screen for its owner. */
@@ -1242,9 +1364,16 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         return quiverSlot.getItem(0);
     }
 
-    /** Stows arrows: in the quiver if there's room, otherwise in the pack. Returns what didn't fit. */
+    /**
+     * Stows arrows: plain ones in the quiver and then the pack, special ones in the pack and then the
+     * quiver. Returns what didn't fit.
+     */
     public ItemStack storeArrows(ItemStack arrows) {
         ItemStack rest = arrows;
+        if (!Quivers.isPlain(arrows)) {
+            rest = backpack.addItem(rest);
+            if (rest.isEmpty()) return rest;
+        }
         IItemHandler quiver = Quivers.handlerOf(getQuiver());
         if (quiver != null) {
             rest = Quivers.store(quiver, rest);
@@ -1255,7 +1384,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     }
 
     /**
-     * Tops the quiver up from arrows in the pack, when there's room in it. Out of a fight, or mid-fight
+     * Tops the quiver up with plain arrows from the pack. Out of a fight, or mid-fight
      * once the quiver runs dry. Returns how many arrows went in.
      */
     public int refillQuiver() {
@@ -1273,7 +1402,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         IItemHandler quiver = Quivers.handlerOf(getQuiver());
         if (getOffhandItem().getItem() instanceof ArrowItem) {
             ammo = getOffhandItem();
-        } else if (quiver != null && Quivers.arrows(quiver) > 0) {
+        } else if (quiver != null && Quivers.arrows(quiver) > 0
+                && (Quivers.hasPlain(quiver) || findBackpackSlot(Quivers::isPlain) < 0)) {
             // Out of the quiver: the arrow is taken out here, so using it up afterwards costs nothing more.
             ItemStack arrow = Quivers.takeArrow(quiver, infinite);
             if (arrow != null) return arrow;
@@ -1353,8 +1483,147 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         double horizontal = Math.sqrt(dx * dx + dz * dz);
         Vec3 dir = new Vec3(dx, dy + horizontal * arc, dz);
         if (yawOffset != 0.0F) dir = dir.yRot((float) Math.toRadians(yawOffset));
-        float inaccuracy = (14 - this.level().getDifficulty().getId() * 4) * getStats().spreadMultiplier() * skills.spreadFactor();
+        float inaccuracy = (14 - this.level().getDifficulty().getId() * 4) * getStats().spreadMultiplier() * skills.spreadFactor()
+                * (float) Math.max(0.0D, 1.0D - classBonus(ClassBonus.ACCURACY));
         arrow.shoot(dir.x, dir.y, dir.z, velocity, Math.max(0.5F, inaccuracy));
+        // An arrow does its base damage times its speed, so this comes out as the same bonus a sword gets.
+        arrow.setBaseDamage(arrow.getBaseDamage() + Growth.rankDamage(getRank()) / velocity);
+    }
+
+    // ---------------------------------------------------------------- wounded
+
+    /**
+     * Checks if someone has a clear view of the soldier's name, a few times a second. Without the check,
+     * names would show through walls.
+     */
+    public void updateNameInView(@Nullable Player viewer) {
+        if (Math.abs(tickCount - nameCheckedAt) < NAME_CHECK_TICKS) return;
+        nameCheckedAt = tickCount;
+        nameInView = viewer != null && Config.ALWAYS_SHOW_NAMES.get()
+                && distanceToSqr(viewer) < NAME_RANGE * NAME_RANGE && viewer.hasLineOfSight(this);
+    }
+
+    @Override
+    public boolean shouldShowName() {
+        return nameInView || super.shouldShowName();
+    }
+
+    /** Whether the soldier is down: badly wounded and bleeding out (see {@link Wounds}). */
+    public boolean isDown() {
+        return this.entityData.get(BLEEDING) > 0;
+    }
+
+    /** Alive and on its feet. */
+    public boolean isFit() {
+        return isAlive() && !isDown();
+    }
+
+    /** Whether the two serve the same commander. */
+    public boolean isComradeOf(RecruitEntity other) {
+        UUID owner = getOwnerUUID();
+        return other != this && owner != null && owner.equals(other.getOwnerUUID());
+    }
+
+    /** Seconds until it bleeds out, or 0 if it is on its feet. Synced, for the renderer. */
+    public int getBleedingSeconds() {
+        return this.entityData.get(BLEEDING);
+    }
+
+    /** How far along its first aid is, from 0 to 100. Synced, for the renderer. */
+    public int getCarePercent() {
+        return this.entityData.get(CARE);
+    }
+
+    /** Shows how it is doing; only {@link Wounds} calls this. */
+    public void setWoundState(int bleedingSeconds, int carePercent) {
+        this.entityData.set(BLEEDING, bleedingSeconds);
+        this.entityData.set(CARE, carePercent);
+    }
+
+    /** What happens when it takes a killing blow, and the first aid it gets. */
+    public Wounds getWounds() {
+        return wounds;
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (BLEEDING.equals(key)) refreshDimensions();
+    }
+
+    /** Lying on the ground it is low, but still easy to reach. */
+    @Override
+    public EntityDimensions getDimensions(Pose pose) {
+        return pose == Pose.SLEEPING && isDown() ? EntityDimensions.scalable(0.6F, 0.5F) : super.getDimensions(pose);
+    }
+
+    /** A bigger target for the crosshair while it is down, so first aid does not take good aim. */
+    @Override
+    public float getPickRadius() {
+        return isDown() ? 0.35F : super.getPickRadius();
+    }
+
+    /** A soldier that is down has other things to worry about than who to fight. */
+    @Override
+    public void setTarget(@Nullable LivingEntity target) {
+        super.setTarget(isDown() ? null : target);
+    }
+
+    @Override
+    public boolean isPushable() {
+        return !isDown() && super.isPushable();
+    }
+
+    /** Nobody goes after a soldier that is already down. */
+    @Override
+    public boolean canBeSeenAsEnemy() {
+        return !isDown() && super.canBeSeenAsEnemy();
+    }
+
+    @Override
+    public void setHealth(float health) {
+        // The game sets health for the first time before this soldier is fully made.
+        if (wounds != null) wounds.noteHealth(health);
+        super.setHealth(health);
+    }
+
+    @Override
+    public void heal(float amount) {
+        if (!isDown()) super.heal(amount * Growth.healingFactor(getMaxHealth()));
+        else if (!this.level().isClientSide) wounds.healed(amount);
+    }
+
+    /** A wounded comrade is dragged along the ground, just behind, head first. */
+    @Override
+    protected void positionRider(Entity rider, Entity.MoveFunction move) {
+        if (!(rider instanceof RecruitEntity wounded) || !wounded.isDown()) {
+            super.positionRider(rider, move);
+            return;
+        }
+        Vec3 behind = Vec3.directionFromRotation(0.0F, this.yBodyRot).scale(-DRAG_DISTANCE);
+        move.accept(wounded, getX() + behind.x, getY(), getZ() + behind.z);
+        float yaw = this.yBodyRot + 180.0F;
+        wounded.setYRot(yaw);
+        wounded.setYBodyRot(yaw);
+        wounded.setYHeadRot(yaw);
+    }
+
+    @Override
+    public boolean shouldRiderSit() {
+        return false;
+    }
+
+    /** Dragging someone does not put them in charge. */
+    @Nullable
+    @Override
+    public LivingEntity getControllingPassenger() {
+        return null;
+    }
+
+    /** Whoever was dragged stays where they are, unless that is inside a wall. */
+    @Override
+    public Vec3 getDismountLocationForPassenger(LivingEntity rider) {
+        return this.level().noCollision(rider) ? rider.position() : position();
     }
 
     /** Armor worn by recruits wears down like a player's (vanilla skips this for mobs). */
@@ -1388,12 +1657,15 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (!this.level().isClientSide && isFriendlyFire(source)) return false;
+        if (!this.level().isClientSide && isDown() && isAlive() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return wounds.hurt(source, amount);
+        }
         if (isSleeping() && !this.level().isClientSide) stopSleeping();
         if (!this.level().isClientSide) amount *= skills.incomingMultiplier(source) * RankAbilities.damageTaken(this);
         boolean hurt = super.hurt(source, amount);
-        if (hurt) {
+        if (hurt && isFit()) {
             foodData.addExhaustion(0.1F);
-            if (!this.level().isClientSide && isAlive()) chatter.onHurt();
+            if (!this.level().isClientSide) chatter.onHurt();
         }
         return hurt;
     }
@@ -1433,19 +1705,41 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
 
     // ---------------------------------------------------------------- experience
 
-    /** The recruit's level within its rank, from 1 to {@link #MAX_LEVEL}. */
+    /** The recruit's level, from 1 upward with no end. It keeps it through promotions and demotions. */
     public int getExperienceLevel() {
-        return experienceLevel;
+        return this.entityData.get(LEVEL);
     }
 
     /** Progress toward the next level, from 0 to 1. */
     public float getExperienceProgress() {
-        return experienceProgress;
+        int level = getExperienceLevel();
+        return (float) ((double) (totalExperience - Growth.xpFor(level)) / Growth.xpNeeded(level));
     }
 
     /** All the experience the recruit has earned. */
-    public int getTotalExperience() {
+    public long getTotalExperience() {
         return totalExperience;
+    }
+
+    /** The share of its health that comes with its rank, 0.2 for 20%. Works on the client too. */
+    public double getRankHealth() {
+        return modifierAmount(Attributes.MAX_HEALTH, RANK_HEALTH_ID);
+    }
+
+    /** The share of its armor that comes with its rank, 0.2 for 20%. Works on the client too. */
+    public double getRankArmor() {
+        return modifierAmount(Attributes.ARMOR, RANK_ARMOR_ID);
+    }
+
+    private double modifierAmount(Attribute attribute, UUID id) {
+        AttributeInstance instance = getAttribute(attribute);
+        AttributeModifier modifier = instance == null ? null : instance.getModifier(id);
+        return modifier == null ? 0.0D : modifier.getAmount();
+    }
+
+    /** Health each level adds, which depends on its Vitality. */
+    public float getHealthPerLevel() {
+        return this.entityData.get(HEALTH_PER_LEVEL);
     }
 
     /** Merit, form, dates and battle record; see {@link com.villagerarmy.army.PromotionBoard}. */
@@ -1453,44 +1747,16 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         return service;
     }
 
-    /**
-     * XP for the next level within the current rank: 20 at level 1, 10 more for each level after, and
-     * half as much again for every rank above Private. A Private needs 20 XP for level 2; a Command
-     * Sergeant Major needs 130.
-     */
-    public int getXpNeededForNextLevel() {
-        return xpNeeded(experienceLevel, getRank());
-    }
-
-    /** Experience needed to go from {@code level} to the next level at this rank. */
-    public static int xpNeeded(int level, Rank rank) {
-        return (int) Math.round((20 + 10 * (level - 1)) * rank.xpFactor());
-    }
-
-    /**
-     * Adds XP toward the next level. Levels stop at {@link #MAX_LEVEL}; the bar then stays full until
-     * the next promotion starts it again.
-     */
+    /** Adds XP. There is no top level, but each one takes more XP than the last. */
     public void giveExperiencePoints(int points) {
-        if (points <= 0) return;
-        if (!this.level().isClientSide) points = Math.max(1, Math.round(points * RankAbilities.xpFactor(this)));
-        totalExperience = (int) Math.min((long) totalExperience + points, Integer.MAX_VALUE);
-        if (experienceLevel >= MAX_LEVEL) {
-            experienceProgress = 1.0F;
-            return;
-        }
-        experienceProgress += (float) points / getXpNeededForNextLevel();
-        boolean levelled = false;
-        while (experienceProgress >= 1.0F && experienceLevel < MAX_LEVEL) {
-            experienceProgress = (experienceProgress - 1.0F) * getXpNeededForNextLevel();
-            experienceLevel++;
-            levelled = true;
-            experienceProgress = experienceLevel >= MAX_LEVEL ? 1.0F : experienceProgress / getXpNeededForNextLevel();
-        }
-        if (levelled && !this.level().isClientSide) {
-            applyLevelBonuses();
-            chatter.onLevelUp();
-        }
+        if (points <= 0 || this.level().isClientSide) return;
+        totalExperience += Math.max(1, Math.round(points * RankAbilities.xpFactor(this) * Config.XP_MULTIPLIER.get()));
+        int before = getExperienceLevel();
+        int level = Growth.levelFor(totalExperience, before);
+        if (level == before) return;
+        this.entityData.set(LEVEL, level);
+        applyGrowth();
+        chatter.onLevelUp();
     }
 
     /**
@@ -1505,22 +1771,12 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         return Math.max(1, (int) Math.round(victim.getMaxHealth() / 4.0D + victim.getArmorValue() / 2.0D + attack));
     }
 
-    /** What each level is worth: 2% more damage and half a point of health per level after the first. */
-    private void applyLevelBonuses() {
-        int extra = Math.max(0, experienceLevel - 1);
-        float before = getMaxHealth();
-        applyStatModifier(Attributes.MAX_HEALTH, LEVEL_HEALTH_ID, "Recruit level", extra * 0.5D, AttributeModifier.Operation.ADDITION);
-        applyStatModifier(Attributes.ATTACK_DAMAGE, LEVEL_ATTACK_ID, "Recruit level", extra * 0.02D,
-                AttributeModifier.Operation.MULTIPLY_BASE);
-        if (getMaxHealth() > before) heal(getMaxHealth() - before);
-        else if (getHealth() > getMaxHealth()) setHealth(getMaxHealth());
-    }
-
-    /** Sets the level directly (tests, commands). */
+    /** Puts the soldier at the start of a level: village veterans don't begin at level 1. */
     public void setExperienceLevel(int level) {
-        experienceLevel = Mth.clamp(level, 1, MAX_LEVEL);
-        experienceProgress = 0.0F;
-        applyLevelBonuses();
+        int reached = Math.max(1, level);
+        totalExperience = Growth.xpFor(reached);
+        this.entityData.set(LEVEL, reached);
+        applyGrowth();
     }
 
     private void absorbNearbyOrbs() {
@@ -1567,7 +1823,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
 
     @Override
     public int getExperienceReward() {
-        return Math.min(5 + experienceLevel * 7, 100);
+        return Math.min(5 + getExperienceLevel() * 7, 100);
     }
 
     // ---------------------------------------------------------------- food and consumables
@@ -1763,6 +2019,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
         if (weaponGoalOutdated) reassessWeaponGoal();
         if (this.level().isClientSide || !isAlive()) return;
+        if (isDown()) {
+            wounds.tick();
+            return;
+        }
         absorbNearbyOrbs();
         addMovementExhaustion();
         leaper.tick();
@@ -1774,6 +2034,7 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         updateShield();
         if (this.tickCount % 10 == 0) {
             trackOwnerMovement();
+            guard.tick();
             if (getTarget() != null && isHoldingRangedWeapon() && !hasAmmo()) chatter.onNoAmmo();
             else if (hasAmmo()) chatter.onHasAmmo();
             updateUnitType();
@@ -1806,10 +2067,11 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     public boolean wantsToPickUp(ItemStack stack) {
         if (!isHired()) return false;
         if (stack.getItem() instanceof ArrowItem) return true;
+        if (stack.getItem() instanceof BandageItem) return isMedic() && backpack.canAddItem(stack);
         if (WeaponCare.Kind.of(stack) != null) return backpack.canAddItem(stack) || weakestPackWeapon() >= 0
                 && WeaponShare.rate(backpack.getItem(weakestPackWeapon())) < WeaponShare.rate(stack);
         if (ArmorShare.slotOf(stack) != null) return ArmorShare.wanted(this, stack) || isWorthStoring(stack);
-        return isWantedFood(stack) && backpack.canAddItem(stack);
+        return isWantedFood(stack) && Surplus.mealsToSpare(this) > 0 && backpack.canAddItem(stack);
     }
 
     /** Armor nobody here needs is still worth taking home if there's an armory around to put it in. */
@@ -1953,6 +2215,11 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
                 rest = backpack.addItem(stack.copy());
             }
         }
+        else if (isWantedFood(stack)) {
+            // Only up to what it may carry; the rest stays where it is for someone else.
+            int amount = Math.min(before, Surplus.mealsToSpare(this));
+            rest = stack.copyWithCount(before - amount + backpack.addItem(stack.copyWithCount(amount)).getCount());
+        }
         else rest = backpack.addItem(stack.copy());
         if (rest.getCount() == before) return;
         this.onItemPickup(itemEntity);
@@ -1964,8 +2231,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         }
     }
 
+    /** A hired soldier that would die goes down wounded instead, if it can (see {@link Wounds}). */
     @Override
     public void die(DamageSource source) {
+        if (wounds.goDown(source)) return;
         if (!this.level().isClientSide && getOwner() instanceof ServerPlayer owner) {
             owner.sendSystemMessage(getCombatTracker().getDeathMessage());
         }
@@ -2005,9 +2274,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         tag.putString("Class", this.entityData.get(CLASS_ID));
         tag.putString("BaseName", baseName);
         tag.put("Orders", orders.save());
-        tag.putInt("GradeLevel", experienceLevel);
-        tag.putFloat("GradeXp", experienceProgress);
-        tag.putInt("XpTotal", totalExperience);
+        tag.putLong("XpTotal", totalExperience);
+        tag.putFloat("HealthShare", getHealth() / getMaxHealth());
         tag.put("Service", service.save());
         tag.put("Weapon", weaponCare.save());
         if (squadLeader != null) tag.putUUID("SquadLeader", squadLeader);
@@ -2015,6 +2283,8 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         if (eatingSlot >= 0) tag.putInt("EatingSlot", eatingSlot);
         tag.put("Stats", getStats().save());
         tag.putInt("Training", getTraining().packed());
+        tag.put("Wounds", wounds.save());
+        tag.put("Guard", guard.save());
 
         ListTag items = new ListTag();
         for (int i = 0; i < backpack.getContainerSize(); i++) {
@@ -2034,6 +2304,10 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        // Everything that adds health is worked out again below, so its share of it is what counts. Soldiers
+        // from before 1.4.0 have none saved: they come back rested, unless they were down.
+        float healthShare = tag.contains("HealthShare") ? tag.getFloat("HealthShare")
+                : getHealth() > 1.0F ? 1.0F : getHealth() / getMaxHealth();
         this.entityData.set(OWNER, Optional.ofNullable(tag.hasUUID("Owner") ? tag.getUUID("Owner") : null));
         ActivationRange.update(this);
         this.entityData.set(MODE, tag.contains("Mode") ? tag.getInt("Mode") : MovementMode.WANDER.ordinal());
@@ -2046,17 +2320,22 @@ public class RecruitEntity extends PathfinderMob implements RangedAttackMob {
         this.baseName = tag.getString("BaseName");
         this.orders.load(tag.getCompound("Orders"));
         if (tag.contains("Weapon")) weaponCare.load(tag.getCompound("Weapon"));
-        // Levels count within the current rank.
-        this.experienceLevel = tag.contains("GradeLevel") ? Mth.clamp(tag.getInt("GradeLevel"), 1, MAX_LEVEL) : 1;
-        this.experienceProgress = tag.getFloat("GradeXp");
-        this.totalExperience = tag.getInt("XpTotal");
+        this.totalExperience = Math.max(0L, tag.getLong("XpTotal"));
+        // Before 1.4.0 levels started again with every rank. Those soldiers get the level their XP is
+        // worth, or the one their rank asks for if that's higher.
+        if (tag.contains("GradeLevel")) totalExperience = Math.max(totalExperience, Growth.xpFor(getRank().levelRequired()));
+        this.entityData.set(LEVEL, Growth.levelFor(totalExperience, 1));
         service.load(tag.getCompound("Service"));
         this.squadLeader = tag.hasUUID("SquadLeader") ? tag.getUUID("SquadLeader") : null;
         this.foodData.load(tag.getCompound("FoodData"));
         // Saved mid-meal: the weapon is still in the backpack, and gets drawn again on the next tick.
         this.eatingSlot = tag.contains("EatingSlot") ? tag.getInt("EatingSlot") : -1;
-        if (tag.contains("Stats")) setStats(RecruitStats.load(tag.getCompound("Stats")));
+        setStats(tag.contains("Stats") ? RecruitStats.load(tag.getCompound("Stats")) : getStats());
+        // The settings may have changed since it was saved: as healthy as it was, whatever that is now.
+        if (healthShare > 0.0F) setHealth(getMaxHealth() * healthShare);
         this.entityData.set(TRAINING, tag.getInt("Training"));
+        wounds.load(tag.getCompound("Wounds"));
+        guard.load(tag.getCompound("Guard"));
 
         ListTag items = tag.getList("Backpack", Tag.TAG_COMPOUND);
         for (int i = 0; i < items.size(); i++) {

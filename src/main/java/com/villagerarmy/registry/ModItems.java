@@ -1,6 +1,7 @@
 package com.villagerarmy.registry;
 
 import com.villagerarmy.VillagerArmy;
+import com.villagerarmy.item.BandageItem;
 import com.villagerarmy.item.PatrolOrdersItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.BlockItem;
@@ -11,7 +12,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
-/** Registers the mod's items: the recruit spawn egg, Patrol Orders and the Armory. */
+/** Registers the mod's items: the recruit spawn egg, Patrol Orders, the Armory and bandages. */
 public final class ModItems {
     public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, VillagerArmy.MODID);
 
@@ -27,15 +28,20 @@ public final class ModItems {
     public static final RegistryObject<BlockItem> ARMORY = ITEMS.register("armory",
             () -> new BlockItem(ModBlocks.ARMORY.get(), new Item.Properties()));
 
+    /** For soldiers that are down or hurt; Medics carry them. */
+    public static final RegistryObject<BandageItem> BANDAGE = ITEMS.register("bandage",
+            () -> new BandageItem(new Item.Properties().stacksTo(16)));
+
     private ModItems() {}
 
-    /** Adds the recruit spawn egg to the Spawn Eggs tab, Patrol Orders to Tools and Utilities, and the Armory to Functional Blocks. */
+    /** Adds the recruit spawn egg to the Spawn Eggs tab, Patrol Orders and bandages to Tools and Utilities, and the Armory to Functional Blocks. */
     public static void addToCreativeTabs(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
             event.accept(RECRUIT_SPAWN_EGG);
         }
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(PATROL_ORDERS);
+            event.accept(BANDAGE);
         }
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
             event.accept(ARMORY);

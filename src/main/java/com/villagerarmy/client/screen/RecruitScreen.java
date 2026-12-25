@@ -3,6 +3,7 @@ package com.villagerarmy.client.screen;
 import com.villagerarmy.army.PromotionRequirements;
 import com.villagerarmy.client.ClientArmyCache;
 import com.villagerarmy.client.RankInsignia;
+import com.villagerarmy.data.ClassBonus;
 import com.villagerarmy.client.UnitInfo;
 import com.villagerarmy.army.Achievement;
 import com.villagerarmy.entity.Rank;
@@ -56,6 +57,7 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
     private static final int UNIT_X = 140;
     private static final int UNIT_W = 36;
     private Stance tooltipStance;
+    private Component tooltipWard;
     /** Room at the end of the rank line for the promote and demote buttons. */
     private static final int RANK_BUTTONS_W = 26;
     /** Width of the merit label, for its hover area. */
@@ -97,6 +99,7 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         trainingButton = addRenderableWidget(Button.builder(Component.empty(), b -> openTraining())
                 .bounds(leftPos + 6, topPos + XP_Y - 9, 16, 16).build());
         tooltipStance = null;
+        tooltipWard = null;
         updateButtons();
         // Fresh group names for the group box.
         ModNetwork.CHANNEL.sendToServer(new com.villagerarmy.network.RequestArmySummaryPacket());
@@ -173,6 +176,13 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         MovementMode mode = recruit.getMode();
         Stance stance = recruit.getStance();
         modeButton.setMessage(Component.translatable(mode.translationKey()));
+        Component ward = mode == MovementMode.PROTECT ? recruit.getWardName() : null;
+        if (!java.util.Objects.equals(ward, tooltipWard)) {
+            tooltipWard = ward;
+            Component tip = Component.translatable("screen.villagerarmy.recruit.mode.tip");
+            modeButton.setTooltip(Tooltip.create(ward == null ? tip
+                    : Component.translatable("screen.villagerarmy.recruit.mode.protect", ward).append("\n").append(tip)));
+        }
         stanceButton.setMessage(Component.translatable(stance.translationKey()));
         if (stance != tooltipStance) {
             tooltipStance = stance;
@@ -236,10 +246,11 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
             g.pose().popPose();
         }
 
-        // Status column: hearts, armor and food the way the HUD shows your own.
+        // Status column: health, then armor and food the way the HUD shows your own.
         int x = leftPos + STATS_X;
         int y = topPos + HEARTS_Y;
-        y += GuiDraw.hearts(g, x, y, recruit.getHealth(), recruit.getMaxHealth());
+        GuiDraw.healthBar(g, font, x, y, recruit.getHealth(), recruit.getMaxHealth());
+        y += 10;
         int armor = Math.round(menu.getData(RecruitMenu.DATA_ARMOR_TENTHS) / 10.0F);
         if (armor > 0) {
             GuiDraw.armor(g, x, y, armor);
@@ -290,25 +301,44 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         if (recruit == null || !menu.getCarried().isEmpty()) return;
         int x = leftPos + STATS_X;
         if (GuiDraw.isOver(mouseX, mouseY, x, topPos + HEARTS_Y, STATS_W, statsTop - HEARTS_Y - 2)) {
-            g.renderComponentTooltip(font, List.of(
-                    Component.translatable("screen.villagerarmy.stat.health.value",
-                            String.format(Locale.ROOT, "%.1f", recruit.getHealth()), String.format(Locale.ROOT, "%.0f", recruit.getMaxHealth())),
-                    Component.translatable("screen.villagerarmy.stat.armor.value",
-                            String.format(Locale.ROOT, "%.0f", menu.getData(RecruitMenu.DATA_ARMOR_TENTHS) / 10.0F)),
-                    Component.translatable("screen.villagerarmy.stat.food.value", menu.getData(RecruitMenu.DATA_FOOD))),
-                    mouseX, mouseY);
+            List<Component> lines = GuiDraw.healthTooltip(recruit);
+            lines.add(Component.translatable("screen.villagerarmy.stat.armor.value",
+                    String.format(Locale.ROOT, "%.0f", menu.getData(RecruitMenu.DATA_ARMOR_TENTHS) / 10.0F)));
+            lines.add(Component.translatable("screen.villagerarmy.stat.food.value", menu.getData(RecruitMenu.DATA_FOOD)));
+            g.renderComponentTooltip(font, lines, mouseX, mouseY);
+        } else if (GuiDraw.isOver(mouseX, mouseY, x, topPos + RecruitMenu.TOP_Y - 1, STATS_W - RANK_BUTTONS_W, 10)) {
+            g.renderComponentTooltip(font, rankTooltip(recruit), mouseX, mouseY);
         } else if (GuiDraw.isOver(mouseX, mouseY, x, topPos + statsTop + 11, STATS_W, 31)) {
-            g.renderComponentTooltip(font, GuiDraw.statsTooltip(recruit.getStats()), mouseX, mouseY);
+            g.renderComponentTooltip(font, GuiDraw.statsTooltip(recruit), mouseX, mouseY);
         } else if (GuiDraw.isOver(mouseX, mouseY, leftPos + WIDTH - 8 - meritWidth, topPos + RecruitMenu.BACKPACK_Y - 12, meritWidth, 10)) {
             g.renderComponentTooltip(font, serviceRecordTooltip(recruit), mouseX, mouseY);
         } else if (GuiDraw.isOver(mouseX, mouseY, leftPos + XP_X, topPos + XP_Y - 8, GuiDraw.XP_BAR_WIDTH, 13)) {
             g.renderComponentTooltip(font, List.of(
                     Component.translatable("screen.villagerarmy.stat.level.value", menu.getData(RecruitMenu.DATA_XP_LEVEL),
                             menu.getData(RecruitMenu.DATA_XP_PROGRESS) / 10),
+                    Component.translatable("screen.villagerarmy.stat.level.gives", GuiDraw.number(recruit.getHealthPerLevel()))
+                            .withStyle(ChatFormatting.GRAY),
                     Component.translatable("screen.villagerarmy.stat.merit.value", menu.merit())
                             .withStyle(ChatFormatting.BLUE)),
                     mouseX, mouseY);
         }
+    }
+
+    /** The soldier's rank, and what it adds. */
+    private List<Component> rankTooltip(RecruitEntity recruit) {
+        Rank rank = recruit.getRank();
+        List<Component> lines = new java.util.ArrayList<>();
+        lines.add(Component.translatable(rank.translationKey()).append(" (" + rank.payGradeLabel() + ")").withStyle(ChatFormatting.GOLD));
+        if (rank.steps() > 0) {
+            lines.add(Component.translatable("screen.villagerarmy.rank.gives", GuiDraw.number(menu.getData(RecruitMenu.DATA_RANK_DAMAGE) / 100.0D),
+                    GuiDraw.number(recruit.getRankArmor() * 100.0D), GuiDraw.number(recruit.getRankHealth() * 100.0D)).withStyle(ChatFormatting.GRAY));
+            lines.add(ClassBonus.KNOCKBACK_RESISTANCE.describe(menu.getData(RecruitMenu.DATA_RANK_KNOCKBACK) / 10.0D).withStyle(ChatFormatting.GRAY));
+            Component trade = ClassBonus.describeAll(menu.classBonuses());
+            if (!trade.getString().isEmpty()) {
+                lines.add(Component.translatable("screen.villagerarmy.rank.class", recruit.getRecruitClassName(), trade).withStyle(ChatFormatting.AQUA));
+            }
+        }
+        return lines;
     }
 
     /** The whole service record, and what the next rank still needs (green when met). */

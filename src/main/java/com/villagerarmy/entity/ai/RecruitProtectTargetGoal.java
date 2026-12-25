@@ -9,12 +9,16 @@ import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 
 import java.util.EnumSet;
 
-/** In PROTECT mode, targets whatever hurts the guarded creature, or whatever it is fighting. */
+/** In PROTECT mode, goes after whatever is a danger to the ward (see {@link com.villagerarmy.entity.WardGuard}). */
 public class RecruitProtectTargetGoal extends TargetGoal {
+    /** Calls between looks around. Goals are asked every other tick. */
+    private static final int LOOK_INTERVAL = 4;
+
     private final RecruitEntity recruit;
     private LivingEntity threat;
+    private int cooldown;
 
-    /** Targets whatever attacks the entity the recruit protects. */
+    /** Targets whatever threatens the one the recruit protects. */
     public RecruitProtectTargetGoal(RecruitEntity recruit) {
         super(recruit, false);
         this.recruit = recruit;
@@ -23,13 +27,11 @@ public class RecruitProtectTargetGoal extends TargetGoal {
 
     @Override
     public boolean canUse() {
-        if (recruit.getMode() != MovementMode.PROTECT || recruit.getStance() == Stance.PASSIVE) return false;
-        LivingEntity charge = recruit.getProtectTarget();
-        if (charge == null) return false;
-        threat = charge.getLastHurtByMob();
-        if (threat == null || !threat.isAlive()) threat = charge.getLastHurtMob();
-        return threat != null && threat.isAlive() && threat != recruit
-                && recruit.canAttack(threat) && canAttack(threat, TargetingConditions.DEFAULT);
+        if (recruit.getMode() != MovementMode.PROTECT || recruit.getStance() == Stance.PASSIVE || recruit.isSleeping()) return false;
+        if (--cooldown > 0) return false;
+        cooldown = LOOK_INTERVAL;
+        threat = recruit.getGuard().threat();
+        return threat != null && canAttack(threat, TargetingConditions.DEFAULT);
     }
 
     @Override

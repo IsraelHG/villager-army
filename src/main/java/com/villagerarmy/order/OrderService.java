@@ -203,7 +203,11 @@ public final class OrderService {
             case PROTECT -> {
                 Entity entity = lookedAtEntity(player);
                 if (!(entity instanceof LivingEntity charge)) return Component.translatable("order.villagerarmy.result.no_entity");
-                recruits.stream().filter(r -> r != charge).forEach(r -> r.protect(charge));
+                List<RecruitEntity> guards = recruits.stream().filter(r -> r != charge).toList();
+                if (guards.isEmpty()) return Component.translatable("order.villagerarmy.result.none_in_range");
+                guards.forEach(r -> r.protect(charge));
+                guards.get(player.getRandom().nextInt(guards.size())).getChatter().sayNow(RecruitChatter.Topic.PROTECT);
+                return Component.translatable("order.villagerarmy.result.protect", guards.size(), charge.getDisplayName());
             }
             case FIRE_AT_WILL -> recruits.forEach(r -> r.getOrders().setFireAtWill(true));
             case HOLD_FIRE -> recruits.forEach(r -> {

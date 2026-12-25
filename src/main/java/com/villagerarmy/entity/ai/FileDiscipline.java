@@ -93,7 +93,7 @@ public final class FileDiscipline {
         if (mine > WAIT_DISTANCE || mine < INSIDE) return false;
         List<RecruitEntity> queue = recruit.level().getEntitiesOfClass(RecruitEntity.class,
                 recruit.getBoundingBox().inflate(QUEUE_RANGE),
-                r -> r != recruit && r.isAlive() && r.isHired() && r.getTarget() == null
+                r -> r != recruit && r.isFit() && r.isHired() && r.getTarget() == null
                         && recruit.getOwnerUUID() != null && recruit.getOwnerUUID().equals(r.getOwnerUUID()));
         if (queue.isEmpty()) return false;
         RecruitEntity leader = queue.stream().filter(r -> sameSpot(r)).min(SENIOR).orElse(null);

@@ -1,5 +1,9 @@
 package com.villagerarmy.gametest;
 
+import com.villagerarmy.entity.Quivers;
+import com.villagerarmy.entity.Surplus;
+import net.minecraft.world.SimpleContainer;
+import net.minecraftforge.items.ItemStackHandler;
 import com.mojang.authlib.GameProfile;
 import com.villagerarmy.Config;
 import com.villagerarmy.VillagerArmy;
@@ -344,6 +348,23 @@ public class SupplyGameTests {
         });
     }
 
+    @GameTest(template = TEMPLATE, timeoutTicks = 300)
+    public static void medicsRestockBandages(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        Item bandage = com.villagerarmy.registry.ModItems.BANDAGE.get();
+        Container chest = upkeep(helper, owner, new BlockPos(4, 1, 4), true, new ItemStack(bandage, 16), new ItemStack(Items.BREAD, 64),
+                new ItemStack(bandage, 16));
+        RecruitEntity medic = soldier(helper, owner, new BlockPos(1, 1, 1), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        medic.setTraining(com.villagerarmy.entity.skill.Training.of(com.villagerarmy.entity.skill.Specialty.MEDIC, null, 0));
+        RecruitEntity other = soldier(helper, owner, new BlockPos(1, 1, 3), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        for (RecruitEntity soldier : new RecruitEntity[]{medic, other}) soldier.getBackpack().addItem(new ItemStack(Items.BREAD, 16));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(medic.getBackpack().countItem(bandage) == 16, "The Medic fetches bandages");
+            helper.assertTrue(chest.countItem(bandage) == 16 && other.getBackpack().countItem(bandage) == 0, "Nobody else does");
+        });
+    }
+
     @GameTest(template = TEMPLATE)
     public static void nobodyLootsADepot(GameTestHelper helper) {
         floor(helper);
@@ -641,6 +662,155 @@ public class SupplyGameTests {
         for (Item item : List.of(Items.DIAMOND_SWORD, Items.GOLDEN_APPLE, ModBlocks.ARMORY.get().asItem())) {
             helper.assertItemEntityPresent(item, pos, 2.0D);
         }
+        helper.succeed();
+    }
+
+    // ---------------------------------------------------------------- putting extras away
+
+    private static int carried(RecruitEntity soldier, Item item) {
+        return soldier.getBackpack().countItem(item);
+    }
+
+    private static int arrowSlots(RecruitEntity soldier) {
+        int slots = 0;
+        for (int i = 0; i < soldier.getBackpack().getContainerSize(); i++) {
+            if (Stock.ARROWS.test(soldier.getBackpack().getItem(i))) slots++;
+        }
+        return slots;
+    }
+
+    @GameTest(template = TEMPLATE, timeoutTicks = 400)
+    public static void extraArrowsGoInTheChest(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        BlockPos chest = new BlockPos(3, 1, 3);
+        Container stores = upkeep(helper, owner, chest, false);
+        RecruitEntity archer = soldier(helper, owner, new BlockPos(1, 1, 1), Items.BOW, Rank.PRIVATE_E1);
+        archer.getBackpack().setItem(0, stack(Items.BREAD, 10));
+        archer.getBackpack().setItem(1, stack(Items.SPECTRAL_ARROW, 20));
+        archer.getBackpack().setItem(2, stack(Items.ARROW, 30));
+        archer.getBackpack().setItem(3, stack(Items.ARROW, 64));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(arrowSlots(archer) == 1 && carried(archer, Items.ARROW) == 64, "It keeps one slot of plain arrows");
+            helper.assertTrue(stores.countItem(Items.SPECTRAL_ARROW) == 20 && stores.countItem(Items.ARROW) == 30, "And puts the rest away");
+            helper.assertTrue(carried(archer, Items.BREAD) == 10, "Its lunch isn't extra");
+        });
+    }
+
+    @GameTest(template = TEMPLATE, timeoutTicks = 400)
+    public static void specialArrowsAreTradedForPlainOnes(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        Container stores = upkeep(helper, owner, new BlockPos(3, 1, 3), false, stack(Items.ARROW, 64), stack(Items.ARROW, 64));
+        RecruitEntity archer = soldier(helper, owner, new BlockPos(1, 1, 1), Items.BOW, Rank.PRIVATE_E1);
+        archer.getBackpack().setItem(0, stack(Items.BREAD, 10));
+        archer.getBackpack().setItem(1, stack(Items.SPECTRAL_ARROW, 40));
+        archer.getBackpack().setItem(2, stack(Items.ARROW, 3));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(carried(archer, Items.ARROW) == 64 && carried(archer, Items.SPECTRAL_ARROW) == 0, "It leaves with plain arrows");
+            helper.assertTrue(stores.countItem(Items.SPECTRAL_ARROW) == 40 && stores.countItem(Items.ARROW) == 67, "The special ones are in the chest");
+        });
+    }
+
+    /** With no plain arrows to be had, an archer keeps enough special ones and doesn't walk back and forth over it. */
+    @GameTest(template = TEMPLATE)
+    public static void archersKeepEnoughToShoot(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        RecruitEntity archer = soldier(helper, owner, new BlockPos(1, 1, 1), Items.BOW, Rank.PRIVATE_E1);
+        archer.setNoAi(true);
+        archer.getBackpack().setItem(0, stack(Items.ARROW, 3));
+        archer.getBackpack().setItem(1, stack(Items.SPECTRAL_ARROW, 64));
+        archer.getBackpack().setItem(2, stack(Items.SPECTRAL_ARROW, 30));
+        List<ItemStack> away = new ArrayList<>();
+        Surplus.putArrows(archer, Surplus.ARROW_RESERVE, s -> {
+            away.add(s);
+            return ItemStack.EMPTY;
+        });
+        helper.assertTrue(SupplyShare.arrows(archer) == 64 && carried(archer, Items.ARROW) == 3, "It keeps 64, the plain ones among them");
+        helper.assertTrue(away.stream().mapToInt(ItemStack::getCount).sum() == 33, "The rest goes, and none get lost");
+        helper.assertTrue(Surplus.arrows(archer, Surplus.ARROW_RESERVE) == 0, "After that there's nothing more to put away");
+        archer.setItemSlot(EquipmentSlot.MAINHAND, stack(Items.IRON_SWORD, 1));
+        Surplus.putArrows(archer, Surplus.ARROW_RESERVE, s -> ItemStack.EMPTY);
+        helper.assertTrue(arrowSlots(archer) == 1, "A swordsman keeps one slot, however few that is");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE, timeoutTicks = 400)
+    public static void extraFoodGoesInTheChest(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        Container stores = upkeep(helper, owner, new BlockPos(3, 1, 3), false);
+        RecruitEntity soldier = soldier(helper, owner, new BlockPos(1, 1, 1), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        soldier.getBackpack().setItem(0, stack(Items.COOKED_BEEF, 50));
+        soldier.getBackpack().setItem(1, stack(Items.CARROT, 40));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(SupplyShare.meals(soldier) == 64 && carried(soldier, Items.COOKED_BEEF) == 50, "It keeps 64, the filling food first");
+            helper.assertTrue(stores.countItem(Items.CARROT) == 26, "And puts the rest away");
+        });
+    }
+
+    @GameTest(template = TEMPLATE, timeoutTicks = 500)
+    public static void comradesGetFoodBeforeTheChest(GameTestHelper helper) {
+        floor(helper);
+        Player owner = helper.makeMockPlayer();
+        Container stores = upkeep(helper, owner, new BlockPos(3, 1, 3), false);
+        RecruitEntity rich = soldier(helper, owner, new BlockPos(1, 1, 1), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        RecruitEntity poor = soldier(helper, owner, new BlockPos(2, 1, 1), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        for (int i = 0; i < 3; i++) rich.getBackpack().setItem(i, stack(Items.BREAD, 50));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(SupplyShare.meals(rich) == 64 && SupplyShare.meals(poor) == 64, "Both carry all they may, got "
+                    + SupplyShare.meals(rich) + " and " + SupplyShare.meals(poor));
+            helper.assertTrue(stores.countItem(Items.BREAD) == 22, "Only what neither can carry goes in the chest");
+        });
+    }
+
+    @GameTest(template = TEMPLATE, timeoutTicks = 200)
+    public static void nobodyPicksUpTooMuchFood(GameTestHelper helper) {
+        floor(helper);
+        RecruitEntity soldier = soldier(helper, helper.makeMockPlayer(), new BlockPos(2, 1, 2), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        soldier.getBackpack().setItem(0, stack(Items.BREAD, 50));
+        ItemEntity drop = helper.spawnItem(Items.BREAD, 2.5F, 1.2F, 2.5F);
+        drop.setItem(stack(Items.BREAD, 40));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(SupplyShare.meals(soldier) == 64, "It takes what it may carry");
+            helper.assertTrue(drop.isAlive() && drop.getItem().getCount() == 26, "And leaves the rest lying there");
+            helper.assertFalse(soldier.wantsToPickUp(stack(Items.BREAD, 1)), "It wants no more");
+            helper.assertTrue(soldier.wantsToPickUp(stack(Items.ARROW, 1)), "Arrows are another matter");
+        });
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void aFullChestLosesNothing(GameTestHelper helper) {
+        floor(helper);
+        RecruitEntity soldier = soldier(helper, helper.makeMockPlayer(), new BlockPos(1, 1, 1), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        soldier.setNoAi(true);
+        for (int i = 0; i < 2; i++) soldier.getBackpack().setItem(i, stack(Items.BREAD, 60));
+        int[] room = {10};
+        int moved = Surplus.putMeals(soldier, s -> {
+            int in = Math.min(room[0], s.getCount());
+            room[0] -= in;
+            return s.copyWithCount(s.getCount() - in);
+        });
+        helper.assertTrue(moved == 10 && SupplyShare.meals(soldier) == 110, "What doesn't fit stays in the pack");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void quiversAreForPlainArrows(GameTestHelper helper) {
+        ItemStackHandler quiver = new ItemStackHandler(2);
+        SimpleContainer pack = new SimpleContainer(4);
+        quiver.setStackInSlot(0, stack(Items.SPECTRAL_ARROW, 30));
+        quiver.setStackInSlot(1, stack(Items.ARROW, 60));
+        pack.setItem(0, stack(Items.SPECTRAL_ARROW, 5));
+        pack.setItem(1, stack(Items.ARROW, 64));
+        Quivers.refill(quiver, pack);
+        helper.assertTrue(Quivers.arrows(quiver) == 124 && quiver.getStackInSlot(0).is(Items.ARROW) && quiver.getStackInSlot(1).is(Items.ARROW),
+                "The special arrows make way for plain ones");
+        helper.assertTrue(pack.countItem(Items.SPECTRAL_ARROW) == 35 && pack.countItem(Items.ARROW) == 0, "And wait in the pack");
+        pack.setItem(2, stack(Items.ARROW, 10));
+        Quivers.refill(quiver, pack);
+        helper.assertTrue(Quivers.arrows(quiver) == 128 && pack.countItem(Items.ARROW) == 6, "A full quiver takes what fits");
         helper.succeed();
     }
 

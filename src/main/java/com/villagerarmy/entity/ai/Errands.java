@@ -14,7 +14,7 @@ final class Errands {
 
     /**
      * How far a soldier may go to a depot right now, or 0 if it shouldn't go at all. One following or
-     * guarding someone waits until its commander stands still, unless it's urgent.
+     * guarding someone waits until they stand still, unless it's urgent.
      */
     static double range(RecruitEntity soldier, boolean urgent) {
         if (!soldier.isHired() || soldier.getTarget() != null || soldier.isPassenger() || soldier.isSleeping()
@@ -22,7 +22,8 @@ final class Errands {
         if (soldier.getLastHurtByMob() != null && soldier.tickCount - soldier.getLastHurtByMobTimestamp() < QUIET_TICKS) return 0.0D;
         double range = Config.UPKEEP_RANGE.get();
         return switch (soldier.getMode()) {
-            case FOLLOW, PROTECT -> urgent || soldier.isOwnerIdle() ? Math.min(NEARBY, range) : 0.0D;
+            case FOLLOW -> urgent || soldier.isOwnerIdle() ? Math.min(NEARBY, range) : 0.0D;
+            case PROTECT -> urgent || soldier.getGuard().isWardIdle() ? Math.min(NEARBY, range) : 0.0D;
             default -> range;
         };
     }

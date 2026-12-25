@@ -6,6 +6,120 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-25
+
+My soldiers were turning into pack mules. A few of them carried all the food and arrows while the chests
+stood empty, so now they put back what they don't need.
+
+### Supplies
+- Soldiers put extra arrows in the nearest upkeep chest. One slot of arrows stays in the pack and the rest goes,
+  special arrows first. An archer always keeps at least 64.
+- Archers swap special arrows for plain ones at a chest that has them, and take plain ones first.
+- Nobody carries more than 64 food. They stop picking it up at that point, and extra food goes to comrades first and
+  then in the chest.
+- Food is split evenly. Before, some could end up with two more than others.
+- Quivers fill up with plain arrows only. Special ones already in there make room for plain ones.
+- With plain arrows in the pack, soldiers no longer shoot the special ones in their quiver first.
+
+### Fixed
+- Next to a cliff or a hill, a Medic often couldn't find a safe place to drag a wounded soldier to and treated it
+  right beside the enemy, or moved it only a few steps.
+
+## [1.5.0] - 2026-12-25
+
+I want to be able to send a villager or a friend off with an escort and not worry about it. There was a Protect
+order for that, but the soldiers only stepped in after the damage was done, so I built it again.
+
+### Follow and protect
+- The Protect order on the Combat page is now called Follow and protect. It works on any living thing you look at,
+  players and mobs from other mods included.
+- Guards go after anything that's hunting the one they protect, and any hostile mob that gets close, before it
+  lands a hit.
+- They spread out around it instead of crowding it.
+- Nobody in your army attacks it anymore, or shoots through it.
+- Medics bandage it.
+- If it's out of reach for a while, guards wait where they last saw it and tell you, instead of giving up.
+- Passive soldiers turn Defensive when you give the order.
+- A soldier's screen shows who it's protecting.
+- Other mods can give the order with `RecruitEntity.protect`.
+
+## [1.4.0] - 2026-12-25
+
+Levels never felt right to me. They stopped at 10 and started over with every promotion, so a new Sergeant was
+weaker than the Corporal it had been a minute before. I took them apart: a level is now for life and makes a
+soldier tougher, and a rank makes it stronger.
+
+### Levels
+- Levels have no end, and a soldier keeps its level through promotions and demotions.
+- Every level adds health, from 0.75 to 1.25 depending on Vitality. Before, it was half a point for everyone.
+- Each level takes more XP than the last, whatever the rank.
+- Levels no longer add damage. That comes with rank.
+- Soldiers for hire start at a level that suits their rank.
+
+### Ranks
+- Every rank adds 0.25 damage, 4% more health, 4% more from the armor a soldier wears and 2% knockback
+  resistance, instead of half a heart. The damage counts for bows and crossbows too.
+- The level a rank asks for has changed to match, from 3 for PV2 to 80 for a General.
+
+### Classes
+- Every class gets better at its own trade with each rank: Soldiers swing faster, Shieldmen are harder to push
+  back and get more out of their armor, Bowmen aim better and draw faster, Crossbowmen load faster, and Medics heal
+  more and work quicker.
+- Data packs can give their own classes a `rank_bonus`.
+
+### Healing
+- Soldiers with more than 20 hearts get more out of food, bandages, potions and Medics, so they don't take ten
+  times as long to recover.
+
+### Screens
+- A health bar with numbers instead of rows of hearts. Hover over it to see what level and rank add.
+- Hover over the rank for what it gives, and over Vitality for the health it adds per level.
+- The hire screen shows the soldier's level. Hover over the class for what it gets better at.
+
+### Names
+- A soldier's name and rank insignia show whenever you can see it, not only when you look straight at it. You can
+  turn that off with `alwaysShowNames`.
+- The picture of a soldier on its screen no longer has a second, tiny insignia over its head.
+
+### Your old soldiers
+- Soldiers you already have get a level from all the XP they ever earned, or the one their rank asks for if
+  that's higher.
+
+### Other
+- `leveling` config section for all the numbers, and a switch for the class bonuses.
+
+## [1.3.0] - 2026-12-22
+
+I kept losing soldiers I'd had for days to one bad moment, with nothing I could do about it. So now they go
+down instead of dying, and somebody has to get to them in time. That needed someone whose job it is, and
+Medics went from a specialty to soldiers you can hire.
+
+### Wounded soldiers
+- A hired soldier that takes a killing blow goes down and bleeds out in two minutes. Its name, place and
+  time left show in chat and over its head. Enemies leave it alone.
+- Hold right-click on it to patch it up. A bandage does it in half the time, and healing potions work too.
+- Falling again soon after halves the time, a hit while it's down costs some of it, and a very heavy blow
+  still kills outright.
+- Soldiers help each other once the fighting is over, and earn merit for every comrade they save.
+- Battle reports say how many went down and how many were saved.
+
+### Medics
+- New class for hire: the Medic, with an armband and 8 bandages. Any soldier with the Medic specialty counts
+  as one.
+- They go to the wounded in the middle of a fight, drag them away from enemies, and treat them quicker and
+  better than anyone else.
+- They bandage soldiers under half health, and you.
+- Medics are a unit of their own on the command wheel and in commands (`/recruits follow medics`).
+- The Triage skill also speeds up patching the wounded.
+
+### Bandages
+- New item: one wool and one string make four. They heal soldiers and you, and Medics restock them from
+  upkeep chests.
+
+### Other
+- Classes in data packs can come with a specialty.
+- `wounded` config section, and over 100 new lines of dialogue.
+
 ## [1.2.0] - 2026-12-21
 
 This one is about running a base. Upkeep used to be one chest per soldier, which got tedious as soon as

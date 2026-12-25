@@ -55,6 +55,14 @@ public final class Quivers {
         return handler == null ? 0 : arrows(handler);
     }
 
+    /** Whether there's a plain arrow left. */
+    public static boolean hasPlain(IItemHandler handler) {
+        for (int i = 0; i < handler.getSlots(); i++) {
+            if (isPlain(handler.getStackInSlot(i))) return true;
+        }
+        return false;
+    }
+
     /** How many arrows the handler holds. */
     public static int arrows(IItemHandler handler) {
         int count = 0;
@@ -133,15 +141,21 @@ public final class Quivers {
         return taken;
     }
 
-    /** Moves arrows from {@code pack} into the quiver while it has room. Returns how many moved. */
+    /**
+     * Moves plain arrows from {@code pack} into the quiver, and has special ones make way for them if it's
+     * full. Special arrows stay in the pack, where the extra ones get put away. Returns how many moved.
+     */
     public static int refill(IItemHandler quiver, net.minecraft.world.Container pack) {
         int moved = 0;
         for (int i = 0; i < pack.getContainerSize(); i++) {
             ItemStack stack = pack.getItem(i);
-            if (!(stack.getItem() instanceof net.minecraft.world.item.ArrowItem)) continue;
+            if (!isPlain(stack)) continue;
             ItemStack rest = store(quiver, stack.copy());
             moved += stack.getCount() - rest.getCount();
             pack.setItem(i, rest);
+            if (rest.isEmpty()) continue;
+            int count = rest.getCount();
+            if (trade(quiver, pack, i)) moved += count;
         }
         if (moved > 0) for (ItemStack rest : sort(quiver)) {
             // Shouldn't happen, but nothing is ever lost: back into the pack it goes.
@@ -156,15 +170,37 @@ public final class Quivers {
         return moved;
     }
 
+    /** Swaps the plain arrows in a slot of the pack for special ones out of the quiver, if it has any. */
+    private static boolean trade(IItemHandler quiver, net.minecraft.world.Container pack, int slot) {
+        for (int i = 0; i < quiver.getSlots(); i++) {
+            ItemStack special = quiver.getStackInSlot(i);
+            if (!(special.getItem() instanceof ArrowItem) || isPlain(special)) continue;
+            int count = special.getCount();
+            if (quiver.extractItem(i, count, true).getCount() < count) continue;
+            ItemStack out = quiver.extractItem(i, count, false);
+            if (store(quiver, pack.getItem(slot).copy(), true).isEmpty()) {
+                store(quiver, pack.getItem(slot).copy());
+                pack.setItem(slot, out);
+                return true;
+            }
+            store(quiver, out);
+        }
+        return false;
+    }
+
     /** Puts arrows into the handler and returns whatever didn't fit. */
     public static ItemStack store(IItemHandler handler, ItemStack arrows) {
+        return store(handler, arrows, false);
+    }
+
+    private static ItemStack store(IItemHandler handler, ItemStack arrows, boolean simulate) {
         ItemStack rest = arrows;
         // Top up stacks of the same arrow first, then use empty slots.
         for (int pass = 0; pass < 2 && !rest.isEmpty(); pass++) {
             for (int i = 0; i < handler.getSlots() && !rest.isEmpty(); i++) {
                 boolean empty = handler.getStackInSlot(i).isEmpty();
                 if (empty == (pass == 0)) continue;
-                rest = handler.insertItem(i, rest, false);
+                rest = handler.insertItem(i, rest, simulate);
             }
         }
         return rest;

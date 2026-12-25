@@ -16,6 +16,7 @@ import com.villagerarmy.data.RecruitClassManager;
 import com.villagerarmy.entity.Rank;
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.UnitType;
+import com.villagerarmy.medical.Wounds;
 import com.villagerarmy.order.GroupService;
 import com.villagerarmy.order.OrderService;
 import com.villagerarmy.order.OrderType;
@@ -35,6 +36,7 @@ import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -169,7 +171,7 @@ public final class RecruitCommands {
         return order(ctx, order, unit);
     }
 
-    /** "all", the unit types, "melee", "ranged" and the player's own groups, quoted where needed. */
+    /** "all", the unit types, "melee", "ranged", "medics" and the player's own groups, quoted where needed. */
     private static List<String> selectorNames(CommandSourceStack source) {
         List<String> names = new java.util.ArrayList<>();
         for (int s = 0; s < Selector.BUILT_IN; s++) names.add(Selector.commandName(s));
@@ -316,13 +318,17 @@ public final class RecruitCommands {
         List<RecruitEntity> recruits = OrderService.recruitsInRange(ctx.getSource().getPlayerOrException(), UnitType.ALL);
         ctx.getSource().sendSuccess(() -> Component.translatable("command.villagerarmy.list", recruits.size()), false);
         for (RecruitEntity r : recruits) {
-            Component line = Component.literal(" - ").append(r.getDisplayName())
+            MutableComponent line = Component.literal(" - ").append(r.getDisplayName())
                     .append(Component.literal(" (")).append(Component.translatable(r.getUnitType().translationKey()))
                     .append(Component.literal(String.format(Locale.ROOT, ")  HP %.0f/%.0f  Food %d  Lvl %d  ",
                             r.getHealth(), r.getMaxHealth(), r.getFoodData().getFoodLevel(), r.getExperienceLevel())))
                     .append(Component.translatable(r.getMode().translationKey()))
                     .append(Component.literal(", "))
                     .append(Component.translatable(r.getStance().translationKey()));
+            if (r.isDown()) {
+                line.append(Component.literal(", ")).append(Component.translatable("command.villagerarmy.list.down",
+                        Wounds.clock(r.getBleedingSeconds() * 20)).withStyle(ChatFormatting.RED));
+            }
             ctx.getSource().sendSuccess(() -> line, false);
         }
         return recruits.size();

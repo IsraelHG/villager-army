@@ -134,6 +134,47 @@ public class RecruitModel extends HumanoidModel<RecruitEntity> {
                 arm.zRot = 0.0F;
             }
         }
+        if (recruit.isDown()) lieDown(recruit, ageInTicks);
+        else if (recruit.isVehicle()) {
+            // Both hands behind, on the comrade it's dragging.
+            rightArm.xRot = 0.75F;
+            leftArm.xRot = 0.75F;
+            rightArm.zRot = 0.12F;
+            leftArm.zRot = -0.12F;
+            body.xRot = 0.0F;
+        }
+    }
+
+    /**
+     * Flat on its back (the renderer turns the whole body), a hand on the wound and breathing hard. While
+     * it's dragged its arms are over its head, where its comrade has hold of them.
+     */
+    private void lieDown(RecruitEntity recruit, float ageInTicks) {
+        float breath = Mth.sin(ageInTicks * 0.12F);
+        head.xRot = 0.1F + breath * 0.04F;
+        head.yRot = Mth.sin(ageInTicks * 0.03F) * 0.35F;
+        head.zRot = 0.0F;
+        rightLeg.xRot = -0.05F;
+        rightLeg.yRot = 0.0F;
+        rightLeg.zRot = 0.1F;
+        leftLeg.xRot = -0.35F;
+        leftLeg.yRot = 0.0F;
+        leftLeg.zRot = -0.12F;
+        if (recruit.isPassenger()) {
+            rightArm.xRot = -2.95F;
+            leftArm.xRot = -2.95F;
+            rightArm.yRot = leftArm.yRot = 0.0F;
+            rightArm.zRot = 0.1F;
+            leftArm.zRot = -0.1F;
+        } else {
+            rightArm.xRot = -0.75F + breath * 0.05F;
+            rightArm.yRot = -0.85F;
+            rightArm.zRot = 0.0F;
+            leftArm.xRot = 0.0F;
+            leftArm.yRot = 0.0F;
+            leftArm.zRot = -0.75F;
+        }
+        hat.copyFrom(head);
     }
 
     /** Poses the arms for what the recruit is doing: drawing a bow, loading a crossbow, blocking. */

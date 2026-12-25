@@ -1,5 +1,7 @@
 package com.villagerarmy.client.screen;
 
+import com.villagerarmy.client.RecruitRenderer;
+import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.trait.RecruitStats;
 import com.villagerarmy.entity.trait.Stat;
 import com.villagerarmy.entity.trait.Trait;
@@ -18,7 +20,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Shared drawing for the mod's screens. Panels, slots, hearts, armor, food and the XP bar are all
+ * Shared drawing for the mod's screens. Panels, slots, health, armor, food and the XP bar are all
  * drawn from the game's own GUI textures, so the screens look like vanilla ones and follow
  * whatever resource pack the player uses.
  */
@@ -43,6 +45,8 @@ public final class GuiDraw {
     public static final int XP_BAR_WIDTH = 182;
     private static final int ICON = 9;
     private static final int ICON_STEP = 8;
+    /** Width of a row of ten armor or food icons; the health bar matches it. */
+    private static final int STATUS_WIDTH = 9 * ICON_STEP + ICON;
 
     private GuiDraw() {}
 
@@ -69,8 +73,8 @@ public final class GuiDraw {
         sunken(g, x, y, w, h);
         int cx = x + w / 2;
         int feet = y + h - 6;
-        InventoryScreen.renderEntityInInventoryFollowsMouse(g, cx, feet, scale,
-                (float) (cx - mouseX), (float) (feet - scale * 1.5F - mouseY), entity);
+        RecruitRenderer.withoutName(() -> InventoryScreen.renderEntityInInventoryFollowsMouse(g, cx, feet, scale,
+                (float) (cx - mouseX), (float) (feet - scale * 1.5F - mouseY), entity));
     }
 
     /** A thin engraved line across a panel. */
@@ -82,22 +86,40 @@ public final class GuiDraw {
     // ---------------------------------------------------------------- status icons
 
     /**
-     * Hearts the way the HUD draws them: ten to a row, rows stacked downward.
-     *
-     * @return the height used
+     * A heart and a bar with the numbers on it. Rows of hearts would run off the screen for a soldier
+     * with a few hundred health.
      */
-    public static int hearts(GuiGraphics g, int x, int y, float health, float maxHealth) {
-        int containers = Mth.ceil(maxHealth / 2.0F);
-        int halves = Mth.ceil(health);
-        for (int i = 0; i < containers; i++) {
-            int hx = x + (i % 10) * ICON_STEP;
-            int hy = y + (i / 10) * (ICON + 1);
-            g.blit(ICONS, hx, hy, 16, 0, ICON, ICON);
-            if (i * 2 + 1 < halves) g.blit(ICONS, hx, hy, 52, 0, ICON, ICON);
-            else if (i * 2 + 1 == halves) g.blit(ICONS, hx, hy, 61, 0, ICON, ICON);
+    public static void healthBar(GuiGraphics g, Font font, int x, int y, float health, float maxHealth) {
+        g.blit(ICONS, x, y, 16, 0, ICON, ICON);
+        g.blit(ICONS, x, y, 52, 0, ICON, ICON);
+        int left = x + ICON + 2;
+        int width = STATUS_WIDTH - ICON - 2;
+        g.fill(left, y, left + width, y + ICON, FRAME_DARK);
+        g.fill(left + 1, y + 1, left + width - 1, y + ICON - 1, 0xFF3A0E0E);
+        int filled = Math.round((width - 2) * Mth.clamp(health / maxHealth, 0.0F, 1.0F));
+        if (filled > 0) g.fillGradient(left + 1, y + 1, left + 1 + filled, y + ICON - 1, 0xFFE03030, 0xFFA01414);
+        String text = (health > 0.0F ? Math.max(1, Math.round(health)) : 0) + " / " + Math.round(maxHealth);
+        g.drawString(font, text, left + (width - font.width(text)) / 2, y + 1, 0xFFFFFFFF, true);
+    }
+
+    /** Hover text for the health bar: how much of it comes from levels and from rank. */
+    public static List<Component> healthTooltip(RecruitEntity recruit) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("screen.villagerarmy.stat.health.value",
+                String.format(Locale.ROOT, "%.1f", recruit.getHealth()), String.format(Locale.ROOT, "%.1f", recruit.getMaxHealth())));
+        int level = recruit.getExperienceLevel();
+        lines.add(Component.translatable("screen.villagerarmy.stat.health.level", level,
+                number((level - 1) * recruit.getHealthPerLevel()), number(recruit.getHealthPerLevel())).withStyle(ChatFormatting.GRAY));
+        if (recruit.getRankHealth() > 0.0D) {
+            lines.add(Component.translatable("screen.villagerarmy.stat.health.rank", number(recruit.getRankHealth() * 100.0D))
+                    .withStyle(ChatFormatting.GRAY));
         }
-        int rows = Math.max(1, Mth.ceil(containers / 10.0F));
-        return rows * (ICON + 1);
+        return lines;
+    }
+
+    /** Up to two decimals, and no more than it needs: 1.25, 2.5, 20. */
+    public static String number(double value) {
+        return new java.text.DecimalFormat("0.##", java.text.DecimalFormatSymbols.getInstance(Locale.ROOT)).format(value);
     }
 
     /** Armor chestplate icons, ten of them, like the HUD. Draws nothing for 0 armor. */
@@ -197,7 +219,8 @@ public final class GuiDraw {
     }
 
     /** Tooltip for the trait and potential rows: what each stat is and what it gives this recruit. */
-    public static List<Component> statsTooltip(RecruitStats stats) {
+    public static List<Component> statsTooltip(RecruitEntity recruit) {
+        RecruitStats stats = recruit.getStats();
         List<Component> lines = new ArrayList<>();
         Trait trait = stats.trait();
         lines.add(trait.displayName().copy().withStyle(ChatFormatting.YELLOW));
@@ -214,15 +237,16 @@ public final class GuiDraw {
             MutableComponent line = stat.displayName().copy().append(": ")
                     .append(Component.literal(RecruitStats.grade(potential)).withStyle(RecruitStats.gradeColor(potential)))
                     .append(Component.literal(" (" + potential + "/" + RecruitStats.MAX_POTENTIAL + ")  ").withStyle(ChatFormatting.DARK_GRAY))
-                    .append(effect(stats, stat).withStyle(ChatFormatting.GRAY));
+                    .append(effect(recruit, stats, stat).withStyle(ChatFormatting.GRAY));
             lines.add(line);
         }
         return lines;
     }
 
-    private static MutableComponent effect(RecruitStats stats, Stat stat) {
+    private static MutableComponent effect(RecruitEntity recruit, RecruitStats stats, Stat stat) {
         return switch (stat) {
-            case VITALITY -> Component.translatable("screen.villagerarmy.potential.health", signed(stats.healthBonus(), 1));
+            case VITALITY -> Component.translatable("screen.villagerarmy.potential.health", signed(stats.healthBonus(), 1),
+                    number(recruit.getHealthPerLevel()));
             case STRENGTH -> Component.translatable("screen.villagerarmy.potential.attack", signed(stats.attackBonus(), 1));
             case AGILITY -> Component.translatable("screen.villagerarmy.potential.speed", signed(stats.speedBonus() * 100.0F, 0));
             case AIM -> Component.translatable("screen.villagerarmy.potential.aim",

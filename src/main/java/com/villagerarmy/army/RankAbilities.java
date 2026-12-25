@@ -88,7 +88,7 @@ public final class RankAbilities {
         float guard = GENERAL_STEP * ChainOfCommand.generalGrade(soldier.getOwnerUUID());
         UUID owner = soldier.getOwnerUUID();
         boolean sergeantMajor = !soldier.level().getEntitiesOfClass(RecruitEntity.class,
-                soldier.getBoundingBox().inflate(AURA_RANGE), r -> r.isAlive() && owner.equals(r.getOwnerUUID())
+                soldier.getBoundingBox().inflate(AURA_RANGE), r -> r.isFit() && owner.equals(r.getOwnerUUID())
                         && (r.getRank() == Rank.SERGEANT_MAJOR || r.getRank() == Rank.COMMAND_SERGEANT_MAJOR)).isEmpty();
         if (sergeantMajor) guard += SERGEANT_MAJOR_GUARD;
         return Math.max(0.5F, 1.0F - guard);
@@ -204,7 +204,7 @@ public final class RankAbilities {
     }
 
     private static boolean near(RecruitEntity a, RecruitEntity b, double range) {
-        return a.level() == b.level() && a.distanceToSqr(b) <= range * range;
+        return b.isFit() && a.level() == b.level() && a.distanceToSqr(b) <= range * range;
     }
 
     /** Forgets cooldowns (tests). */

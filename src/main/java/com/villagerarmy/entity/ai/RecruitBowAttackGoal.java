@@ -1,6 +1,8 @@
 package com.villagerarmy.entity.ai;
 
+import com.villagerarmy.data.ClassBonus;
 import com.villagerarmy.entity.RecruitEntity;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -17,7 +19,7 @@ import java.util.EnumSet;
  * recruit's leash.
  */
 public class RecruitBowAttackGoal extends Goal {
-    /** Ticks for a full draw, as for a player. */
+    /** Ticks for a full draw, as for a player. A practised Bowman gets there sooner. */
     private static final int FULL_DRAW = 20;
 
     private final RecruitEntity recruit;
@@ -97,9 +99,9 @@ public class RecruitBowAttackGoal extends Goal {
             } else if (canShoot) {
                 // Loose the moment the draw is full.
                 int drawTicks = recruit.getTicksUsingItem();
-                if (drawTicks >= FULL_DRAW) {
+                if (drawTicks >= Mth.ceil(FULL_DRAW / (1.0D + recruit.classBonus(ClassBonus.DRAW_SPEED)))) {
                     recruit.stopUsingItem();
-                    recruit.shootBowAt(aim, BowItem.getPowerForTime(drawTicks));
+                    recruit.shootBowAt(aim, BowItem.getPowerForTime(FULL_DRAW));
                     attackTime = target == null ? attackInterval * 4 : attackInterval;
                 }
             }

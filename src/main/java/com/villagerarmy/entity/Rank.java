@@ -39,37 +39,37 @@ import java.util.Locale;
  * E-9 (Sergeant Major / Command Sergeant Major) split the same way between staff and command roles.
  */
 public enum Rank {
-    //                         ladder          grade  abbr   nco     merit service grade  one per most  battles lead awards danger
-    PRIVATE_E1(               Ladder.ENLISTED,  1, "PV1", false,       0,   0,  0,     0, 0,     0,  0,  0,  0),
-    PRIVATE_E2(               Ladder.ENLISTED,  2, "PV2", false,     100,   2,  1,     0, 0,     1,  0,  0,  0),
-    PRIVATE_FIRST_CLASS(      Ladder.ENLISTED,  3, "PFC", false,     450,   8,  4,     0, 0,     3,  0,  0,  0),
-    SPECIALIST(               Ladder.ENLISTED,  4, "SPC", false,    1200,  16,  6,     3, 0,     6,  0,  0,  0),
-    CORPORAL(                 Ladder.ENLISTED,  4, "CPL", true,     2400,  24,  6,     4, 0,     8,  0,  0,  0),
-    SERGEANT(                 Ladder.ENLISTED,  5, "SGT", true,     4500,  36,  8,     6, 0,    12,  2,  0,  0),
-    STAFF_SERGEANT(           Ladder.ENLISTED,  6, "SSG", true,     7500,  55, 10,     8, 0,    18,  4,  1,  0),
-    SERGEANT_FIRST_CLASS(     Ladder.ENLISTED,  7, "SFC", true,    12000,  75, 12,    12, 0,    25,  6,  2,  0),
-    MASTER_SERGEANT(          Ladder.ENLISTED,  8, "MSG", true,    18000, 100, 16,    20, 0,    35,  8,  3,  1),
-    FIRST_SERGEANT(           Ladder.ENLISTED,  8, "1SG", true,    25000, 120, 16,    25, 0,    45, 10,  4,  2),
-    SERGEANT_MAJOR(           Ladder.ENLISTED,  9, "SGM", true,    36000, 150, 20,    40, 0,    60, 14,  6,  3),
-    COMMAND_SERGEANT_MAJOR(   Ladder.ENLISTED,  9, "CSM", true,    48000, 180, 24,    50, 1,    80, 18,  8,  5),
+    //                         ladder          grade  abbr   nco     merit service grade  one per most  battles lead awards danger level
+    PRIVATE_E1(               Ladder.ENLISTED,  1, "PV1", false,       0,   0,  0,     0, 0,     0,  0,  0,  0,   1),
+    PRIVATE_E2(               Ladder.ENLISTED,  2, "PV2", false,     100,   2,  1,     0, 0,     1,  0,  0,  0,   3),
+    PRIVATE_FIRST_CLASS(      Ladder.ENLISTED,  3, "PFC", false,     450,   8,  4,     0, 0,     3,  0,  0,  0,   6),
+    SPECIALIST(               Ladder.ENLISTED,  4, "SPC", false,    1200,  16,  6,     3, 0,     6,  0,  0,  0,   9),
+    CORPORAL(                 Ladder.ENLISTED,  4, "CPL", true,     2400,  24,  6,     4, 0,     8,  0,  0,  0,  12),
+    SERGEANT(                 Ladder.ENLISTED,  5, "SGT", true,     4500,  36,  8,     6, 0,    12,  2,  0,  0,  15),
+    STAFF_SERGEANT(           Ladder.ENLISTED,  6, "SSG", true,     7500,  55, 10,     8, 0,    18,  4,  1,  0,  20),
+    SERGEANT_FIRST_CLASS(     Ladder.ENLISTED,  7, "SFC", true,    12000,  75, 12,    12, 0,    25,  6,  2,  0,  25),
+    MASTER_SERGEANT(          Ladder.ENLISTED,  8, "MSG", true,    18000, 100, 16,    20, 0,    35,  8,  3,  1,  30),
+    FIRST_SERGEANT(           Ladder.ENLISTED,  8, "1SG", true,    25000, 120, 16,    25, 0,    45, 10,  4,  2,  33),
+    SERGEANT_MAJOR(           Ladder.ENLISTED,  9, "SGM", true,    36000, 150, 20,    40, 0,    60, 14,  6,  3,  36),
+    COMMAND_SERGEANT_MAJOR(   Ladder.ENLISTED,  9, "CSM", true,    48000, 180, 24,    50, 1,    80, 18,  8,  5,  40),
     // Days in grade for a Second Lieutenant or Warrant Officer 1 count at the enlisted rank it came from.
-    SECOND_LIEUTENANT(        Ladder.OFFICER,   1, "2LT", false,    9000,  40, 12,    10, 0,    15,  3,  1,  0),
-    FIRST_LIEUTENANT(         Ladder.OFFICER,   2, "1LT", false,   18000,  70, 12,    15, 0,    25,  6,  2,  0),
-    CAPTAIN(                  Ladder.OFFICER,   3, "CPT", false,   30000, 100, 16,    25, 0,    35, 10,  3,  1),
-    MAJOR(                    Ladder.OFFICER,   4, "MAJ", false,   45000, 140, 20,    40, 0,    50, 14,  4,  2),
-    LIEUTENANT_COLONEL(       Ladder.OFFICER,   5, "LTC", false,   66000, 180, 24,    60, 0,    65, 20,  6,  4),
-    COLONEL(                  Ladder.OFFICER,   6, "COL", false,   90000, 220, 30,   100, 1,    80, 26,  8,  6),
+    SECOND_LIEUTENANT(        Ladder.OFFICER,   1, "2LT", false,    9000,  40, 12,    10, 0,    15,  3,  1,  0,  28),
+    FIRST_LIEUTENANT(         Ladder.OFFICER,   2, "1LT", false,   18000,  70, 12,    15, 0,    25,  6,  2,  0,  32),
+    CAPTAIN(                  Ladder.OFFICER,   3, "CPT", false,   30000, 100, 16,    25, 0,    35, 10,  3,  1,  36),
+    MAJOR(                    Ladder.OFFICER,   4, "MAJ", false,   45000, 140, 20,    40, 0,    50, 14,  4,  2,  42),
+    LIEUTENANT_COLONEL(       Ladder.OFFICER,   5, "LTC", false,   66000, 180, 24,    60, 0,    65, 20,  6,  4,  48),
+    COLONEL(                  Ladder.OFFICER,   6, "COL", false,   90000, 220, 30,   100, 1,    80, 26,  8,  6,  55),
     // A warrant comes a little sooner than a commission, so a trained Sergeant reaches it first.
     // Warrant officers lead no unit, so they need no time in command.
-    WARRANT_OFFICER_1(        Ladder.WARRANT,   1, "WO1", false,    7500,  32, 10,    12, 0,    12,  0,  1,  0),
-    CHIEF_WARRANT_OFFICER_2(  Ladder.WARRANT,   2, "CW2", false,   15000,  64, 14,    20, 0,    20,  0,  2,  0),
-    CHIEF_WARRANT_OFFICER_3(  Ladder.WARRANT,   3, "CW3", false,   27000, 100, 18,    30, 0,    30,  0,  3,  1),
-    CHIEF_WARRANT_OFFICER_4(  Ladder.WARRANT,   4, "CW4", false,   42000, 140, 22,    40, 0,    40,  0,  4,  2),
-    CHIEF_WARRANT_OFFICER_5(  Ladder.WARRANT,   5, "CW5", false,   60000, 190, 28,    50, 1,    55,  0,  6,  3),
-    BRIGADIER_GENERAL(        Ladder.OFFICER,   7, "BG",  false,  120000, 260, 36,   150, 1,   100, 30, 10, 10),
-    MAJOR_GENERAL(            Ladder.OFFICER,   8, "MG",  false,  156000, 300, 40,   200, 1,   120, 36, 12, 14),
-    LIEUTENANT_GENERAL(       Ladder.OFFICER,   9, "LTG", false,  198000, 350, 48,   300, 1,   140, 42, 14, 18),
-    GENERAL(                  Ladder.OFFICER,  10, "GEN", false,  250000, 400, 60,   400, 1,   160, 50, 16, 25);
+    WARRANT_OFFICER_1(        Ladder.WARRANT,   1, "WO1", false,    7500,  32, 10,    12, 0,    12,  0,  1,  0,  26),
+    CHIEF_WARRANT_OFFICER_2(  Ladder.WARRANT,   2, "CW2", false,   15000,  64, 14,    20, 0,    20,  0,  2,  0,  30),
+    CHIEF_WARRANT_OFFICER_3(  Ladder.WARRANT,   3, "CW3", false,   27000, 100, 18,    30, 0,    30,  0,  3,  1,  34),
+    CHIEF_WARRANT_OFFICER_4(  Ladder.WARRANT,   4, "CW4", false,   42000, 140, 22,    40, 0,    40,  0,  4,  2,  39),
+    CHIEF_WARRANT_OFFICER_5(  Ladder.WARRANT,   5, "CW5", false,   60000, 190, 28,    50, 1,    55,  0,  6,  3,  45),
+    BRIGADIER_GENERAL(        Ladder.OFFICER,   7, "BG",  false,  120000, 260, 36,   150, 1,   100, 30, 10, 10,  60),
+    MAJOR_GENERAL(            Ladder.OFFICER,   8, "MG",  false,  156000, 300, 40,   200, 1,   120, 36, 12, 14,  66),
+    LIEUTENANT_GENERAL(       Ladder.OFFICER,   9, "LTG", false,  198000, 350, 48,   300, 1,   140, 42, 14, 18,  73),
+    GENERAL(                  Ladder.OFFICER,  10, "GEN", false,  250000, 400, 60,   400, 1,   160, 50, 16, 25,  80);
 
     /** Which ladder a rank is on. A soldier climbs its own ladder and changes ladder only by appointment. */
     public enum Ladder { ENLISTED, WARRANT, OFFICER }
@@ -99,10 +99,11 @@ public enum Rank {
     private final int leadDays;
     private final int awards;
     private final int dangerousKills;
+    private final int level;
     private int seniority;
 
     Rank(Ladder ladder, int payGrade, String abbreviation, boolean nco, int merit, int daysInService, int daysInGrade,
-         int soldiersPerSlot, int maxSlots, int battles, int leadDays, int awards, int dangerousKills) {
+         int soldiersPerSlot, int maxSlots, int battles, int leadDays, int awards, int dangerousKills, int level) {
         this.ladder = ladder;
         this.payGrade = payGrade;
         this.abbreviation = abbreviation;
@@ -116,6 +117,7 @@ public enum Rank {
         this.leadDays = leadDays;
         this.awards = awards;
         this.dangerousKills = dangerousKills;
+        this.level = level;
     }
 
     /** The ladder this rank is on. */
@@ -250,15 +252,12 @@ public enum Rank {
     }
 
     /**
-     * Extra health for the rank: half a heart per enlisted grade. Warrant officers and commissioned
-     * officers start above the enlisted ranks.
+     * How many steps up from Private the rank is, for the damage, armor and health it adds (see
+     * {@link Growth}). Every enlisted rank is one step. Warrant officers and commissioned officers
+     * both start one above the top enlisted rank, so nobody is worse off for changing ladder.
      */
-    public float healthBonus() {
-        return switch (ladder) {
-            case ENLISTED -> payGrade - 1.0F;
-            case WARRANT -> 7.0F + payGrade;
-            case OFFICER -> 8.0F + payGrade;
-        };
+    public int steps() {
+        return ladder == Ladder.ENLISTED ? seniority : COMMAND_SERGEANT_MAJOR.seniority + payGrade;
     }
 
     /** NCOs, warrant officers and officers speak up in chat. */
@@ -271,17 +270,9 @@ public enum Rank {
         return nco || isOfficer();
     }
 
-    /**
-     * The level within the current rank a soldier needs before it can be promoted to this rank. It
-     * climbs one level per rank, up to the top level of 10 from Master Sergeant up.
-     */
+    /** The level a soldier needs before it can be promoted to this rank. Village veterans start at it. */
     public int levelRequired() {
-        return Math.min(RecruitEntity.MAX_LEVEL, seniority + 2);
-    }
-
-    /** How much more XP each level takes at this rank than at Private: half as much again per rank. */
-    public double xpFactor() {
-        return 1.0D + 0.5D * seniority;
+        return level;
     }
 
     /** The pay grade number: 1 to 9 for enlisted, 1 to 5 for warrant officers and 1 to 10 for officers. */

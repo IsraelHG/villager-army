@@ -135,7 +135,7 @@ public class RecruitArmoryGoal extends Goal {
 
     private boolean seniorWants(ItemStack stack, Depot depot) {
         return !recruit.level().getEntitiesOfClass(RecruitEntity.class,
-                new net.minecraft.world.phys.AABB(depot.pos()).inflate(SENIOR_RANGE), other -> other != recruit && other.isAlive()
+                new net.minecraft.world.phys.AABB(depot.pos()).inflate(SENIOR_RANGE), other -> other != recruit && other.isFit()
                         && recruit.getOwnerUUID() != null && recruit.getOwnerUUID().equals(other.getOwnerUUID())
                         && other.getRank().seniority() > recruit.getRank().seniority()
                         && Errands.range(other, false) > 0.0D && isUpgrade(other, stack)).isEmpty();

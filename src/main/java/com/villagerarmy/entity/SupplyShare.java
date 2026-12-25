@@ -8,6 +8,7 @@ import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.IItemHandler;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -15,7 +16,8 @@ import java.util.function.Predicate;
  * Soldiers look after each other. Every few seconds, out of a fight, a soldier checks the comrades
  * within a few blocks:
  * <ul>
- *   <li><b>Food:</b> evens out, so everyone in the group carries about the same, within a meal or two.</li>
+ *   <li><b>Food:</b> evens out, so everyone in the group carries the same, give or take one, and nobody
+ *       more than {@link Surplus#MAX_MEALS} while someone else has room.</li>
  *   <li><b>Arrows:</b> a soldier with no bow or crossbow passes the arrows it picked up to an archer,
  *       and archers even out among themselves, plain arrows first.</li>
  *   <li><b>Weapons:</b> see {@link WeaponShare}.</li>
@@ -27,10 +29,12 @@ public final class SupplyShare {
     /** How close two soldiers have to be to hand things over. */
     public static final double RANGE = 8.0D;
     /** Food evens out until no one has more than this many meals over the one with the least... */
-    public static final int FOOD_MARGIN = 2;
+    public static final int FOOD_MARGIN = 1;
     /** ...and arrows until no archer has more than this many over another. */
     public static final int ARROW_MARGIN = 4;
     private static final int CHECK_SECONDS = 4;
+    /** Handing over a bite or two after every meal isn't worth a word. */
+    private static final int WORTH_SAYING = 3;
 
     private final RecruitEntity recruit;
     private int timer;
@@ -51,10 +55,7 @@ public final class SupplyShare {
     public void checkNow() {
         if (!(recruit.level() instanceof ServerLevel) || !recruit.isHired() || recruit.getTarget() != null
                 || recruit.isSleeping() || recruit.isEatingFood()) return;
-        List<RecruitEntity> comrades = recruit.level().getEntitiesOfClass(RecruitEntity.class,
-                recruit.getBoundingBox().inflate(recruit.getSkills().supplyRange(RANGE)), other -> other != recruit && other.isAlive()
-                        && other.isHired() && recruit.getOwnerUUID().equals(other.getOwnerUUID())
-                        && other.getTarget() == null && recruit.hasLineOfSight(other));
+        List<RecruitEntity> comrades = comrades();
         if (comrades.isEmpty()) {
             if (!WeaponShare.drawBest(recruit)) ArmorShare.wearBest(recruit);
             return;
@@ -62,6 +63,13 @@ public final class SupplyShare {
         if (!shareFood(comrades) && !shareArrows(comrades) && !WeaponShare.share(recruit, comrades)) {
             ArmorShare.share(recruit, comrades);
         }
+    }
+
+    private List<RecruitEntity> comrades() {
+        return recruit.level().getEntitiesOfClass(RecruitEntity.class,
+                recruit.getBoundingBox().inflate(recruit.getSkills().supplyRange(RANGE)), other -> other != recruit && other.isFit()
+                        && other.isHired() && recruit.getOwnerUUID().equals(other.getOwnerUUID())
+                        && other.getTarget() == null && recruit.hasLineOfSight(other));
     }
 
     // ---------------------------------------------------------------- food
@@ -73,27 +81,40 @@ public final class SupplyShare {
 
     /**
      * Evens out food: hands half the difference to the comrade with the least, if that's more than
-     * the margin. Round after round, everyone ends up within a meal or two of each other.
+     * the margin. Round after round, everyone ends up with the same. Nobody is handed more than it
+     * may carry.
      */
     private boolean shareFood(List<RecruitEntity> comrades) {
-        int mine = meals(recruit);
-        RecruitEntity hungriest = null;
-        int least = Integer.MAX_VALUE;
-        for (RecruitEntity other : comrades) {
-            int theirs = meals(other);
-            if (theirs < least) {
-                least = theirs;
-                hungriest = other;
-            }
-        }
-        if (hungriest == null || mine - least <= FOOD_MARGIN) return false;
-        int give = (mine - least) / 2;
-        if (give <= 0) return false;
+        RecruitEntity hungriest = hungriest(comrades);
+        if (hungriest == null) return false;
+        int give = Math.min((meals(recruit) - meals(hungriest)) / 2, Surplus.mealsToSpare(hungriest));
         int given = move(recruit.getBackpack(), hungriest.getBackpack(), stack -> recruit.isSafeFood(stack, false), give);
         if (given <= 0) return false;
-        handOver(hungriest, RecruitChatter.Topic.SHARE_FOOD, RecruitChatter.Topic.THANKS_FOOD);
+        if (given >= WORTH_SAYING) handOver(hungriest, RecruitChatter.Topic.SHARE_FOOD, RecruitChatter.Topic.THANKS_FOOD);
         hungriest.getChatter().onFoundFood();
         return true;
+    }
+
+    /** Whether someone nearby should get some of its food before any goes in a chest. */
+    public boolean canShareFood() {
+        return hungriest(comrades()) != null;
+    }
+
+    /** Whoever has the least food, if that's enough less than this soldier has and there's room for more. */
+    @Nullable
+    private RecruitEntity hungriest(List<RecruitEntity> comrades) {
+        int slot = recruit.findBackpackSlot(stack -> recruit.isSafeFood(stack, false));
+        if (slot < 0) return null;
+        ItemStack first = recruit.getBackpack().getItem(slot).copyWithCount(1);
+        RecruitEntity hungriest = null;
+        int least = Math.min(meals(recruit) - FOOD_MARGIN, Surplus.MAX_MEALS);
+        for (RecruitEntity other : comrades) {
+            int theirs = meals(other);
+            if (theirs >= least || !other.getBackpack().canAddItem(first)) continue;
+            least = theirs;
+            hungriest = other;
+        }
+        return hungriest;
     }
 
     // ---------------------------------------------------------------- arrows

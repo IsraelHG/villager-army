@@ -254,7 +254,7 @@ public class RecruitGameTests {
     }
 
     @GameTest(template = TEMPLATE)
-    public static void killsGiveLevelsWithinTheRank(GameTestHelper helper) {
+    public static void killsGiveLevels(GameTestHelper helper) {
         RecruitEntity recruit = spawnHired(helper);
         recruit.setNoAi(true);
         helper.assertTrue(recruit.getExperienceLevel() == 1, "Soldiers start at level 1");
@@ -268,20 +268,15 @@ public class RecruitGameTests {
         helper.assertTrue(RecruitEntity.killXp(enderman) > zombieXp && zombieXp > 1, "Tougher enemies are worth more");
 
         float health = recruit.getMaxHealth();
-        recruit.giveExperiencePoints(RecruitEntity.xpNeeded(1, Rank.PRIVATE_E1));
+        recruit.giveExperiencePoints((int) com.villagerarmy.entity.Growth.xpNeeded(1));
         helper.assertTrue(recruit.getExperienceLevel() == 2, "Enough XP makes level 2");
         helper.assertTrue(recruit.getMaxHealth() > health, "A level makes the soldier a little tougher");
 
-        recruit.giveExperiencePoints(1_000_000);
-        helper.assertTrue(recruit.getExperienceLevel() == RecruitEntity.MAX_LEVEL, "Levels stop at the top level");
-        recruit.setRank(Rank.PRIVATE_E2);
-        helper.assertTrue(recruit.getExperienceLevel() == 1, "A promotion starts the levels again");
 
         for (Rank rank : Rank.values()) {
             Rank next = rank.next();
             if (next == null) continue;
-            helper.assertTrue(RecruitEntity.xpNeeded(1, next) > RecruitEntity.xpNeeded(1, rank), "Higher ranks level up slower");
-            helper.assertTrue(next.levelRequired() >= rank.levelRequired(), "Higher ranks need at least as high a level");
+            helper.assertTrue(next.levelRequired() > rank.levelRequired(), "Higher ranks need a higher level");
         }
         helper.succeed();
     }
@@ -621,7 +616,7 @@ public class RecruitGameTests {
         recruit.getServiceRecord().addTotal(Achievement.FOUGHT, 1.0F);
         PromotionBoard.review(helper.getLevel().getServer(), owner);
         helper.assertTrue(recruit.getRank() == Rank.PRIVATE_E2, "Merit, time served and a battle should make PV2, got " + recruit.getRank());
-        helper.assertTrue(recruit.getMaxHealth() == health + 1.0F, "Each pay grade should add a heart");
+        helper.assertTrue(recruit.getMaxHealth() > health, "A promotion makes it tougher");
         PromotionBoard.review(helper.getLevel().getServer(), owner);
         helper.assertTrue(recruit.getRank() == Rank.PRIVATE_E2, "No second promotion without the merit and time in grade");
         helper.succeed();
@@ -777,7 +772,7 @@ public class RecruitGameTests {
         helper.succeed();
     }
 
-    private static String langFile(GameTestHelper helper) {
+    static String langFile(GameTestHelper helper) {
         try (InputStream in = RecruitGameTests.class.getResourceAsStream("/assets/villagerarmy/lang/en_us.json")) {
             helper.assertTrue(in != null, "The lang file should be on the classpath");
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);

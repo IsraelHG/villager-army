@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.villagerarmy.entity.skill.Specialty;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
@@ -13,6 +14,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -28,6 +30,8 @@ import java.util.Map;
  *   "weight": 10,                     // relative spawn chance in villages (0 = never spawns naturally)
  *   "cost": 6,                        // emeralds, before the per-army surcharge
  *   "health_bonus": 4,                // extra max health
+ *   "specialty": "medic",             // what it's already trained in (optional)
+ *   "rank_bonus": { "accuracy": 1.5 }, // what it gets better at with every rank (optional, see ClassBonus)
  *   "equipment": {                    // slot -> item id, or a list to pick one at random
  *     "mainhand": ["minecraft:iron_sword", "minecraft:stone_sword"],
  *     "chest": "minecraft:chainmail_chestplate"
@@ -36,8 +40,8 @@ import java.util.Map;
  * }
  * }</pre>
  */
-public record RecruitClass(ResourceLocation id, int weight, int cost, float healthBonus,
-                           Map<EquipmentSlot, List<Item>> equipment, List<ItemStack> backpack) {
+public record RecruitClass(ResourceLocation id, int weight, int cost, float healthBonus, @Nullable Specialty specialty,
+                           Map<ClassBonus, Double> rankBonuses, Map<EquipmentSlot, List<Item>> equipment, List<ItemStack> backpack) {
 
     public static final ResourceLocation FALLBACK_ID = new ResourceLocation("villagerarmy", "soldier");
 
@@ -45,7 +49,7 @@ public record RecruitClass(ResourceLocation id, int weight, int cost, float heal
     public static RecruitClass fallback() {
         Map<EquipmentSlot, List<Item>> gear = new EnumMap<>(EquipmentSlot.class);
         gear.put(EquipmentSlot.MAINHAND, List.of(Items.WOODEN_SWORD));
-        return new RecruitClass(FALLBACK_ID, 10, 4, 0.0F, gear, List.of(new ItemStack(Items.BREAD, 4)));
+        return new RecruitClass(FALLBACK_ID, 10, 4, 0.0F, null, Map.of(), gear, List.of(new ItemStack(Items.BREAD, 4)));
     }
 
     /** Lang key for the class name: {@code recruit_class.<namespace>.<path>}. */
@@ -96,7 +100,29 @@ public record RecruitClass(ResourceLocation id, int weight, int cost, float heal
             Item item = item(GsonHelper.getAsString(entry, "item"));
             backpack.add(new ItemStack(item, Math.max(1, Math.min(item.getMaxStackSize(), GsonHelper.getAsInt(entry, "count", 1)))));
         }
-        return new RecruitClass(id, weight, cost, healthBonus, gear, List.copyOf(backpack));
+        return new RecruitClass(id, weight, cost, healthBonus, specialty(json), rankBonuses(json), gear, List.copyOf(backpack));
+    }
+
+    @Nullable
+    private static Specialty specialty(JsonObject json) {
+        if (!json.has("specialty")) return null;
+        String name = GsonHelper.getAsString(json, "specialty");
+        for (Specialty specialty : Specialty.values()) {
+            if (specialty.name().equalsIgnoreCase(name)) return specialty;
+        }
+        throw new JsonParseException("Unknown specialty '" + name + "'");
+    }
+
+    private static Map<ClassBonus, Double> rankBonuses(JsonObject json) {
+        Map<ClassBonus, Double> bonuses = new EnumMap<>(ClassBonus.class);
+        for (Map.Entry<String, JsonElement> entry : GsonHelper.getAsJsonObject(json, "rank_bonus", new JsonObject()).entrySet()) {
+            ClassBonus bonus = ClassBonus.byJsonName(entry.getKey());
+            if (bonus == null) throw new JsonParseException("Unknown rank bonus '" + entry.getKey() + "'");
+            double amount = GsonHelper.convertToDouble(entry.getValue(), entry.getKey());
+            if (amount < 0.0D) throw new JsonParseException("rank_bonus amounts must not be negative");
+            bonuses.put(bonus, amount);
+        }
+        return Map.copyOf(bonuses);
     }
 
     private static Item item(String id) {

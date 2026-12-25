@@ -98,6 +98,7 @@ public final class VillageRecruitSpawner {
         if (led) {
             leader = spawnAt(level, spot, home);
             leader.setRank(rollLeaderRank(random));
+            leader.setExperienceLevel(leader.getRank().levelRequired());
             leader.getServiceRecord().setMerit(leader.getRank().meritRequired());
             first = leader;
         }
@@ -105,6 +106,7 @@ public final class VillageRecruitSpawner {
             BlockPos pos = i == 0 && leader == null ? spot : findNear(level, spot).orElse(spot);
             RecruitEntity soldier = spawnAt(level, pos, home);
             soldier.setRank(rollSoldierRank(random));
+            soldier.setExperienceLevel(soldier.getRank().levelRequired());
             soldier.getServiceRecord().setMerit(soldier.getRank().meritRequired());
             if (leader != null) soldier.setSquadLeader(leader.getUUID());
             if (first == null) first = soldier;

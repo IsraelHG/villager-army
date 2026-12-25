@@ -24,7 +24,24 @@ you like.
   next.
 - Two soldiers go to a chest at a time, so a wall never empties out all at once. Soldiers following
   you go only when you stand still, or when they've run out.
+- Archers take plain arrows first. If you'd like someone to have the special ones, hand them over yourself.
+- Medics take bandages as well: under 4 they go for 16.
 - If every chest is empty, one of them tells you.
+
+### Putting extras away
+
+Soldiers don't only take from these chests. What they have too much of goes back in, for whoever needs it
+next.
+
+- **Food:** nobody carries more than 64. They stop picking it up at that point, share what they have with the
+  comrades around them, and put what's left over in the nearest upkeep chest with room, the least filling
+  food first.
+- **Arrows:** one slot of arrows stays in the pack, and the rest goes in the chest, special ones first. What's in
+  a quiver doesn't count.
+- An archer always keeps at least 64 arrows, so if it has too few plain ones it holds on to some special ones.
+  At a chest with plain arrows it swaps those for plain ones.
+- They don't walk over for every arrow: a trip just to put things away happens at most every 30 seconds.
+- Nothing gets thrown away. If every chest is full, or you have none, they hold on to it.
 
 ## Armories
 
