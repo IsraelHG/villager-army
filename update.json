@@ -1,10 +1,19 @@
 {
   "homepage": "https://github.com/IsraelHG/villager-army/releases",
   "promos": {
-    "1.20.1-latest": "1.6.0",
-    "1.20.1-recommended": "1.6.0"
+    "1.20.1-latest": "1.12.0",
+    "1.20.1-recommended": "1.12.0"
   },
   "1.20.1": {
+    "1.12.0": "Every post uses its own upkeep chest: soldiers go to the one closest to their post and wait their turn. Assign a chest to certain soldiers with the new Assign chest order, and look at a chest to see who uses it and what is in it.",
+    "1.11.1": "Soldiers who take a full rank from another are compared by their whole career, not just by what they did lately.",
+    "1.11.0": "Soldiers collect food from chests while exploring. Everyone carries bread and one other kind of food, the best goes to the highest rank, and what nobody wants gets thrown out.",
+    "1.10.1": "Chat only shows what you need to know now. Small talk stays in speech bubbles, whatever the rank. Soldiers share food less often and in bigger amounts. Soldiers backing away from a creeper no longer slide off ledges.",
+    "1.10.0": "The army list: your whole army on one screen with live stats, by rank, with search and sorting, a mark on everyone who needs something, and where soldiers who are away were last seen. Press ; to open it.",
+    "1.9.0": "Soldiers with a shield raise it for arrows they see coming, catch some melee hits, and go straight back to the fight. Swordsmen take on creepers now, everyone steps away from a hissing one, and battle reports are saved with the world.",
+    "1.8.0": "Soldiers fight better the longer they serve with the same leader, every soldier has a screen that lists all its buffs and where they come from, and archers now get their leaders' damage bonuses too.",
+    "1.7.0": "Pick the soldiers a leader commands from a list on its screen, from a Corporal's fire team to a General's army. They stay with that leader for good.",
+    "1.6.1": "Soldiers' names and rank insignia show again with Mob Health Bar installed.",
     "1.6.0": "Soldiers put extra food and arrows back in the upkeep chests, carry at most 64 food, split it evenly and keep plain arrows in their quivers.",
     "1.5.0": "Follow and protect: soldiers escort any player, animal or mob you look at and deal with threats before they land a hit.",
     "1.4.0": "New leveling: levels that never run out and stay with a soldier for life, health from every level depending on its Vitality, damage, armor, health and knockback resistance from every rank, a trade each class gets better at, and a health bar in place of the hearts. Your soldiers' old XP carries over.",

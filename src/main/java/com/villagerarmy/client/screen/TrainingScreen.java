@@ -135,7 +135,7 @@ public class TrainingScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        if (!recruit.isAlive() || recruit.isRemoved() || minecraft.player == null || minecraft.player.distanceToSqr(recruit) > 64.0D) {
+        if (!recruit.isAlive() || recruit.isRemoved() || ArmyListScreen.isTooFar(parent, recruit)) {
             onClose();
             return;
         }

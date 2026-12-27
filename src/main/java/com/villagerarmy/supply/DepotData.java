@@ -4,7 +4,9 @@ import com.villagerarmy.VillagerArmy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.ChestBlock;
@@ -13,9 +15,12 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.saveddata.SavedData;
 
 import javax.annotation.Nullable;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -74,7 +79,7 @@ public final class DepotData extends SavedData {
             if (old.type() == type && old.owner().equals(owner)) return;
             unmark(level, old);
         }
-        depots.put(pos.immutable(), new Depot(pos.immutable(), owner, type, false));
+        depots.put(pos.immutable(), new Depot(pos.immutable(), owner, type, false, Set.of()));
         changed(level, owner);
     }
 
@@ -86,7 +91,7 @@ public final class DepotData extends SavedData {
     /** Moves a depot's mark to another block, the main one staying the main one. */
     void move(ServerLevel level, Depot depot, BlockPos to) {
         if (depots.remove(depot.pos()) == null) return;
-        depots.put(to.immutable(), new Depot(to.immutable(), depot.owner(), depot.type(), depot.main()));
+        depots.put(to.immutable(), new Depot(to.immutable(), depot.owner(), depot.type(), depot.main(), depot.reservedFor()));
         changed(level, depot.owner());
     }
 
@@ -100,6 +105,37 @@ public final class DepotData extends SavedData {
         }
         depots.put(depot.pos(), depot.withMain(main));
         changed(level, depot.owner());
+    }
+
+    /**
+     * Keeps a depot for certain soldiers, in place of whoever had it before, or opens it to everyone if
+     * there are none. They give up any chest assigned to them somewhere else.
+     */
+    public void reserve(ServerLevel level, Depot depot, Collection<UUID> soldiers) {
+        if (!depots.containsKey(depot.pos())) return;
+        for (Depot other : of(depot.owner())) {
+            if (!other.pos().equals(depot.pos()) && !UpkeepChests.isSameStore(other, depot)) release(other, soldiers);
+        }
+        depots.put(depot.pos(), depot.withReservedFor(new HashSet<>(soldiers)));
+        changed(level, depot.owner());
+    }
+
+    /** Takes soldiers off a depot's list. With nobody left on it, it's open to everyone again. */
+    private boolean release(Depot depot, Collection<UUID> soldiers) {
+        Set<UUID> left = new HashSet<>(depot.reservedFor());
+        if (!left.removeAll(soldiers)) return false;
+        depots.put(depot.pos(), depot.withReservedFor(left));
+        return true;
+    }
+
+    /** Takes a soldier who died or was let go off every chest assigned to it. */
+    public static void forget(MinecraftServer server, UUID owner, UUID soldier) {
+        for (ServerLevel level : server.getAllLevels()) {
+            DepotData data = get(level);
+            boolean any = false;
+            for (Depot depot : data.of(owner)) any |= data.release(depot, List.of(soldier));
+            if (any) data.changed(level, owner);
+        }
     }
 
     private void changed(ServerLevel level, UUID owner) {
@@ -121,7 +157,9 @@ public final class DepotData extends SavedData {
                 continue; // from a newer version
             }
             BlockPos pos = BlockPos.of(entry.getLong("Pos"));
-            data.depots.put(pos, new Depot(pos, entry.getUUID("Owner"), type, entry.getBoolean("Main")));
+            Set<UUID> reservedFor = new HashSet<>();
+            for (Tag soldier : entry.getList("ReservedFor", Tag.TAG_INT_ARRAY)) reservedFor.add(NbtUtils.loadUUID(soldier));
+            data.depots.put(pos, new Depot(pos, entry.getUUID("Owner"), type, entry.getBoolean("Main"), Set.copyOf(reservedFor)));
         }
         return data;
     }
@@ -135,6 +173,11 @@ public final class DepotData extends SavedData {
             entry.putUUID("Owner", depot.owner());
             entry.putString("Type", depot.type().name());
             entry.putBoolean("Main", depot.main());
+            if (depot.isReserved()) {
+                ListTag soldiers = new ListTag();
+                depot.reservedFor().forEach(id -> soldiers.add(NbtUtils.createUUID(id)));
+                entry.put("ReservedFor", soldiers);
+            }
             list.add(entry);
         }
         tag.put("Depots", list);

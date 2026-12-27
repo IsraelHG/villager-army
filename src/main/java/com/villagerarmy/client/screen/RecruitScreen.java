@@ -1,11 +1,10 @@
 package com.villagerarmy.client.screen;
 
-import com.villagerarmy.army.PromotionRequirements;
+import com.villagerarmy.army.UnitPicks;
 import com.villagerarmy.client.ClientArmyCache;
 import com.villagerarmy.client.RankInsignia;
 import com.villagerarmy.data.ClassBonus;
 import com.villagerarmy.client.UnitInfo;
-import com.villagerarmy.army.Achievement;
 import com.villagerarmy.entity.Rank;
 import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.order.MovementMode;
@@ -54,6 +53,8 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
     private Button modeButton;
     private Button stanceButton;
     private Button trainingButton;
+    private Button unitButton;
+    private Button buffsButton;
     private static final int UNIT_X = 140;
     private static final int UNIT_W = 36;
     private Stance tooltipStance;
@@ -98,6 +99,12 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         // Training, at the left end of the XP bar.
         trainingButton = addRenderableWidget(Button.builder(Component.empty(), b -> openTraining())
                 .bounds(leftPos + 6, topPos + XP_Y - 9, 16, 16).build());
+        // A leader's soldiers, at the right end.
+        unitButton = addRenderableWidget(Button.builder(Component.empty(), b -> openUnit())
+                .bounds(leftPos + WIDTH - 22, topPos + XP_Y - 9, 16, 16).build());
+        // Everything that makes it stronger, in the free corner beside the grades.
+        buffsButton = addRenderableWidget(Button.builder(Component.empty(), b -> openBuffs())
+                .bounds(leftPos + WIDTH - 24, topPos + statsTop + 22, 16, 16).build());
         tooltipStance = null;
         tooltipWard = null;
         updateButtons();
@@ -127,6 +134,16 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
     private void openTraining() {
         RecruitEntity recruit = menu.getRecruit();
         if (recruit != null) minecraft.setScreen(new TrainingScreen(this, recruit));
+    }
+
+    private void openUnit() {
+        RecruitEntity recruit = menu.getRecruit();
+        if (recruit != null) minecraft.setScreen(new UnitScreen(this, recruit));
+    }
+
+    private void openBuffs() {
+        RecruitEntity recruit = menu.getRecruit();
+        if (recruit != null) minecraft.setScreen(new BuffScreen(this, recruit));
     }
 
     private void order(OrderType order) {
@@ -164,6 +181,13 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         onClose();
     }
 
+    /** Back to the army list, if that's where this was opened. */
+    @Override
+    public void onClose() {
+        super.onClose();
+        ArmyListScreen.returnFrom(menu.getRecruit());
+    }
+
     @Override
     protected void containerTick() {
         super.containerTick();
@@ -173,6 +197,7 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
     private void updateButtons() {
         RecruitEntity recruit = menu.getRecruit();
         if (recruit == null || modeButton == null) return;
+        unitButton.visible = UnitPicks.limit(recruit.getRank()) > 0;
         MovementMode mode = recruit.getMode();
         Stance stance = recruit.getStance();
         modeButton.setMessage(Component.translatable(mode.translationKey()));
@@ -204,6 +229,19 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         renderStatTooltips(g, mouseX, mouseY);
         RecruitEntity recruit = menu.getRecruit();
         if (recruit != null && trainingButton != null) drawTrainingButton(g, recruit, mouseX, mouseY);
+        if (recruit != null && buffsButton != null) {
+            g.renderItem(new ItemStack(Items.NETHER_STAR), buffsButton.getX(), buffsButton.getY());
+            if (buffsButton.isHovered() && menu.getCarried().isEmpty()) {
+                g.renderComponentTooltip(font, List.of(Component.translatable("screen.villagerarmy.buffs").withStyle(ChatFormatting.GOLD),
+                        Component.translatable("screen.villagerarmy.buffs.tip").withStyle(ChatFormatting.GRAY)), mouseX, mouseY);
+            }
+        }
+        if (recruit != null && unitButton != null && unitButton.visible) {
+            g.renderItem(new ItemStack(Items.IRON_HELMET), unitButton.getX(), unitButton.getY());
+            if (unitButton.isHovered() && menu.getCarried().isEmpty()) {
+                g.renderComponentTooltip(font, UnitScreen.buttonTooltip(recruit), mouseX, mouseY);
+            }
+        }
         if (recruit != null && GuiDraw.isOver(mouseX, mouseY, leftPos + UNIT_X, topPos + BUTTONS_Y, UNIT_W, 16)) {
             String group = recruit.getCustomGroup() == 0 ? null : ClientArmyCache.groupName(recruit.getCustomGroup());
             g.renderComponentTooltip(font, List.of(
@@ -258,6 +296,8 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         }
         GuiDraw.food(g, x, y, menu.getData(RecruitMenu.DATA_FOOD));
         statsTop = y - topPos + 12;
+        // It moves down with the rows when armor adds one.
+        buffsButton.setY(topPos + statsTop + 22);
 
         GuiDraw.xpBar(g, font, leftPos + XP_X, topPos + XP_Y, menu.getData(RecruitMenu.DATA_XP_PROGRESS) / 1000.0F,
                 menu.getData(RecruitMenu.DATA_XP_LEVEL));
@@ -298,7 +338,7 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
     /** Hover text for the hearts, the trait and potential rows, and the XP bar. */
     private void renderStatTooltips(GuiGraphics g, int mouseX, int mouseY) {
         RecruitEntity recruit = menu.getRecruit();
-        if (recruit == null || !menu.getCarried().isEmpty()) return;
+        if (recruit == null || !menu.getCarried().isEmpty() || buffsButton.isHovered()) return;
         int x = leftPos + STATS_X;
         if (GuiDraw.isOver(mouseX, mouseY, x, topPos + HEARTS_Y, STATS_W, statsTop - HEARTS_Y - 2)) {
             List<Component> lines = GuiDraw.healthTooltip(recruit);
@@ -311,7 +351,7 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         } else if (GuiDraw.isOver(mouseX, mouseY, x, topPos + statsTop + 11, STATS_W, 31)) {
             g.renderComponentTooltip(font, GuiDraw.statsTooltip(recruit), mouseX, mouseY);
         } else if (GuiDraw.isOver(mouseX, mouseY, leftPos + WIDTH - 8 - meritWidth, topPos + RecruitMenu.BACKPACK_Y - 12, meritWidth, 10)) {
-            g.renderComponentTooltip(font, serviceRecordTooltip(recruit), mouseX, mouseY);
+            g.renderComponentTooltip(font, serviceRecordTooltip(), mouseX, mouseY);
         } else if (GuiDraw.isOver(mouseX, mouseY, leftPos + XP_X, topPos + XP_Y - 8, GuiDraw.XP_BAR_WIDTH, 13)) {
             g.renderComponentTooltip(font, List.of(
                     Component.translatable("screen.villagerarmy.stat.level.value", menu.getData(RecruitMenu.DATA_XP_LEVEL),
@@ -341,46 +381,9 @@ public class RecruitScreen extends AbstractContainerScreen<RecruitMenu> {
         return lines;
     }
 
-    /** The whole service record, and what the next rank still needs (green when met). */
-    private List<Component> serviceRecordTooltip(RecruitEntity recruit) {
-        List<Component> lines = new java.util.ArrayList<>();
-        lines.add(Component.translatable("screen.villagerarmy.record.title").withStyle(ChatFormatting.GOLD));
-        lines.add(Component.translatable("screen.villagerarmy.record.merit", menu.merit(),
-                menu.getData(RecruitMenu.DATA_FORM)));
-        // Every achievement it has, deeds first, then awards.
-        for (Achievement achievement : Achievement.values()) {
-            int total = menu.achievementTotal(achievement);
-            if (total <= 0 || achievement.kind() == Achievement.Kind.SERVICE) continue;
-            lines.add(Component.translatable("screen.villagerarmy.record.deed", Component.translatable(achievement.translationKey()), total)
-                    .withStyle(achievement.kind() == Achievement.Kind.AWARD ? ChatFormatting.AQUA : ChatFormatting.GRAY));
-        }
-        Rank next = menu.target();
-        if (next == null) {
-            lines.add(Component.translatable("screen.villagerarmy.record.top").withStyle(ChatFormatting.GRAY));
-            return lines;
-        }
-        lines.add(Component.translatable("screen.villagerarmy.record.next", Component.translatable(next.translationKey()),
-                next.payGradeLabel()).withStyle(ChatFormatting.YELLOW));
-        int free = menu.getData(RecruitMenu.DATA_SLOTS_FREE);
-        for (PromotionRequirements.Check check : menu.checks()) {
-            lines.add(need(check.kind().translationKey(), check.met(), check.have(), check.need()));
-        }
-        if (free == RecruitMenu.SLOTS_UNLIMITED) {
-            lines.add(need("screen.villagerarmy.record.slots_any", true));
-        } else {
-            int army = menu.getData(RecruitMenu.DATA_ARMY_SIZE);
-            lines.add(need("screen.villagerarmy.record.slots", free > 0, free, next.slots(army), army));
-        }
-        if (menu.targetNeedsApproval()) {
-            lines.add(Component.translatable("screen.villagerarmy.record.approval").withStyle(ChatFormatting.GOLD));
-        }
-        lines.add(Component.translatable("screen.villagerarmy.record.hint").withStyle(ChatFormatting.DARK_GRAY));
-        return lines;
-    }
-
-    private static Component need(String key, boolean met, Object... args) {
-        return Component.literal(met ? "  \u2714 " : "  \u2716 ").append(Component.translatable(key, args))
-                .withStyle(met ? ChatFormatting.GREEN : ChatFormatting.RED);
+    private List<Component> serviceRecordTooltip() {
+        return RecordTooltip.of(menu.merit(), menu.getData(RecruitMenu.DATA_FORM), menu::achievementTotal, menu.target(), menu.checks(),
+                menu.getData(RecruitMenu.DATA_SLOTS_FREE), menu.getData(RecruitMenu.DATA_ARMY_SIZE), menu.targetNeedsApproval());
     }
 
     private void promote() {

@@ -98,8 +98,9 @@ public class RecruitRenderer extends HumanoidMobRenderer<RecruitEntity, RecruitM
                        int light) {
         entity.updateNameInView(Minecraft.getInstance().player);
         super.render(entity, yaw, partialTick, poseStack, buffer, light);
+        if (drawingPreview) return;
         if (entity.isDown() && entity.isAlive()) renderWound(entity, poseStack, buffer);
-        else if (!drawingPreview && !shouldShowName(entity)) renderFloatingInsignia(entity, poseStack, buffer, light);
+        else if (!shouldShowName(entity)) renderFloatingInsignia(entity, poseStack, buffer, light);
         renderSpeechBubble(entity, partialTick, poseStack, buffer);
     }
 
@@ -113,8 +114,12 @@ public class RecruitRenderer extends HumanoidMobRenderer<RecruitEntity, RecruitM
         }
     }
 
+    static boolean isDrawingPreview() {
+        return drawingPreview;
+    }
+
     @Override
-    protected boolean shouldShowName(RecruitEntity entity) {
+    public boolean shouldShowName(RecruitEntity entity) {
         return !drawingPreview && super.shouldShowName(entity);
     }
 

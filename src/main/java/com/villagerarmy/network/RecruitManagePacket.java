@@ -40,7 +40,9 @@ public record RecruitManagePacket(int recruitId, Action action, int value) {
             ServerPlayer player = ctx.getSender();
             if (player == null) return;
             if (!(player.level().getEntity(packet.recruitId) instanceof RecruitEntity recruit)) return;
-            if (!recruit.isOwnedBy(player) || player.distanceToSqr(recruit) > SCREEN_RANGE_SQR) return;
+            if (!recruit.isOwnedBy(player)) return;
+            // The army list can train and promote soldiers across the field. Dismissing one takes a visit.
+            if (packet.action == Action.DISMISS && player.distanceToSqr(recruit) > SCREEN_RANGE_SQR) return;
             switch (packet.action) {
                 case DISMISS -> {
                     player.closeContainer();

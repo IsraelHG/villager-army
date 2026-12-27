@@ -26,6 +26,7 @@ import com.villagerarmy.supply.Depot;
 import com.villagerarmy.supply.DepotData;
 import com.villagerarmy.supply.DepotService;
 import com.villagerarmy.supply.DepotType;
+import com.villagerarmy.supply.DepotView;
 import com.villagerarmy.supply.GearKind;
 import com.villagerarmy.supply.Stock;
 import com.villagerarmy.supply.SupplyNetwork;
@@ -295,19 +296,22 @@ public final class RecruitCommands {
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.translatable("command.villagerarmy.supplies.title").withStyle(ChatFormatting.GOLD), false);
+        List<DepotView> views = DepotView.of(level, player.getUUID());
         for (Depot depot : depots) {
             Stock stock = SupplyNetwork.stock(level, depot);
             Component held;
             if (stock == null) {
                 held = Component.translatable("command.villagerarmy.supplies.away");
             } else if (depot.type() == DepotType.UPKEEP) {
-                held = Component.translatable("command.villagerarmy.supplies.upkeep", stock.count(DepotService::isFood), stock.count(Stock.ARROWS));
+                held = Component.translatable("command.villagerarmy.supplies.upkeep", stock.count(DepotService::isFood), stock.count(Stock.ARROWS),
+                        views.stream().filter(v -> v.pos().equals(depot.pos())).mapToInt(DepotView::soldiers).findFirst().orElse(0));
             } else {
                 int weapons = stock.count(GearKind.MELEE) + stock.count(GearKind.BOW) + stock.count(GearKind.CROSSBOW);
                 int armor = stock.count(GearKind.HELMET) + stock.count(GearKind.CHESTPLATE) + stock.count(GearKind.LEGGINGS) + stock.count(GearKind.BOOTS);
                 held = Component.translatable("command.villagerarmy.supplies.armory", weapons, stock.count(GearKind.SHIELD), armor);
             }
-            Component line = Component.translatable("command.villagerarmy.supplies.entry", Component.translatable(depot.type().translationKey(depot.main())),
+            Component line = Component.translatable("command.villagerarmy.supplies.entry", Component.translatable(
+                    depot.isReserved() ? "depot.villagerarmy.reserved_upkeep" : depot.type().translationKey(depot.main())),
                     depot.pos().getX(), depot.pos().getY(), depot.pos().getZ(), held);
             ctx.getSource().sendSuccess(() -> line, false);
         }

@@ -13,7 +13,7 @@ import java.util.Optional;
  * and servers running different versions refuse to connect instead of misreading each other.
  */
 public final class ModNetwork {
-    private static final String VERSION = "4";
+    private static final String VERSION = "8";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(VillagerArmy.MODID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
@@ -45,5 +45,17 @@ public final class ModNetwork {
                 PatrolOrdersPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
         CHANNEL.registerMessage(id++, DepotsPacket.class, DepotsPacket::encode, DepotsPacket::decode,
                 DepotsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, UnitPickPacket.class, UnitPickPacket::encode, UnitPickPacket::decode,
+                UnitPickPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, UnitListPacket.class, UnitListPacket::encode, UnitListPacket::decode,
+                UnitListPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, RequestBuffsPacket.class, RequestBuffsPacket::encode, RequestBuffsPacket::decode,
+                RequestBuffsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, BuffsPacket.class, BuffsPacket::encode, BuffsPacket::decode,
+                BuffsPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(id++, ArmyListActionPacket.class, ArmyListActionPacket::encode, ArmyListActionPacket::decode,
+                ArmyListActionPacket::handle, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(id++, ArmyListPacket.class, ArmyListPacket::encode, ArmyListPacket::decode,
+                ArmyListPacket::handle, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

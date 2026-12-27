@@ -25,13 +25,15 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Decides promotions. Once a minute it sits for every online player's army and, best form first,
+ * Decides promotions. Once a minute it sits for every online player's army and, best record first,
  * looks at each soldier who has earned the next rank (everything {@link PromotionRequirements} lists):
  * <ul>
  *   <li>if the army has a free slot at that rank, the soldier is promoted;</li>
- *   <li>if not, but the soldier's form clearly beats the worst form among those holding that rank,
+ *   <li>if not, but the soldier's whole career clearly beats the weakest one among those holding that rank,
  *       the two swap: the one who was outperformed steps down a rank and the challenger takes it.</li>
  * </ul>
+ * Careers are compared by merit: everything a soldier has done since it was hired, not just lately.
+ * <p>
  * A Sergeant or above with two skills in its specialty can be appointed a warrant officer, and one
  * with the record for it commissioned; a commission comes first. For ranks that need the commander's
  * approval (senior ranks by default, or all of them with {@code promotionsNeedApproval}), the board only
@@ -43,10 +45,10 @@ import java.util.UUID;
 @Mod.EventBusSubscriber(modid = VillagerArmy.MODID)
 public final class PromotionBoard {
     static final long REVIEW_TICKS = 1200L;
-    /** A challenger needs this much better form than the rank holder... */
-    static final float OUTPERFORM_RATIO = 1.25F;
+    /** A challenger needs this many times the merit of the rank holder... */
+    static final float OUTPERFORM_RATIO = 1.1F;
     /** ...and at least this many points more. */
-    static final float OUTPERFORM_MARGIN = 20.0F;
+    static final int OUTPERFORM_MARGIN = 20;
     /** A commander's own pick needs only this share of the merit. */
     static final float COMMANDER_MERIT_SHARE = 0.5F;
     /** Skills in its first specialty a soldier needs to be appointed a warrant officer. */
@@ -98,9 +100,10 @@ public final class PromotionBoard {
             record.startIfUnknown(now);
             record.catchUpDays(now);
             army.enlist(owner, soldier.getUUID(), soldier.getRank());
+            ArmyRoster.remember(soldier);
         }
 
-        soldiers.sort(Comparator.comparingDouble((RecruitEntity r) -> r.getServiceRecord().form()).reversed());
+        soldiers.sort(Comparator.comparingInt((RecruitEntity r) -> r.getServiceRecord().merit()).reversed());
         Set<UUID> changed = new HashSet<>();
         for (RecruitEntity candidate : soldiers) {
             if (changed.contains(candidate.getUUID())) continue;
@@ -183,22 +186,23 @@ public final class PromotionBoard {
         return Hold.NONE;
     }
 
-    /** Among loaded holders of a rank, the one in the worst form who has held it at least a day. */
+    /** Among loaded holders of a rank, the one with the least merit who has held it at least a day. */
     @Nullable
     static RecruitEntity weakestHolder(List<RecruitEntity> soldiers, Rank rank, Set<UUID> changed, long now) {
         RecruitEntity weakest = null;
         for (RecruitEntity soldier : soldiers) {
             if (soldier.getRank() != rank || changed.contains(soldier.getUUID())) continue;
             if (soldier.getServiceRecord().daysInGrade(now) < 1) continue;
-            if (weakest == null || soldier.getServiceRecord().form() < weakest.getServiceRecord().form()) weakest = soldier;
+            if (weakest == null || soldier.getServiceRecord().merit() < weakest.getServiceRecord().merit()) weakest = soldier;
         }
         return weakest;
     }
 
+    /** Whether a soldier has clearly done more over its whole career than the one holding the rank. */
     static boolean outperforms(RecruitEntity challenger, RecruitEntity holder) {
-        float challengerForm = challenger.getServiceRecord().form();
-        float holderForm = holder.getServiceRecord().form();
-        return challengerForm >= holderForm * OUTPERFORM_RATIO && challengerForm >= holderForm + OUTPERFORM_MARGIN;
+        int merit = challenger.getServiceRecord().merit();
+        int toBeat = holder.getServiceRecord().merit();
+        return merit >= toBeat * OUTPERFORM_RATIO && merit >= toBeat + OUTPERFORM_MARGIN;
     }
 
     // ---------------------------------------------------------------- changing rank
@@ -227,7 +231,8 @@ public final class PromotionBoard {
         if (challenger != null) {
             tellOwner(soldier, Component.translatable("message.villagerarmy.outperformed", challenger.getBaseName(),
                     soldier.getBaseName(), Component.translatable(old.translationKey()),
-                    Component.translatable(rank.translationKey())).withStyle(ChatFormatting.GOLD));
+                    Component.translatable(rank.translationKey()), challenger.getServiceRecord().merit(),
+                    soldier.getServiceRecord().merit()).withStyle(ChatFormatting.GOLD));
         }
     }
 

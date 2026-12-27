@@ -10,16 +10,23 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 import javax.annotation.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * Per-player army data saved with the world: the chosen formation, the commander's own groups, and
- * the roster of who serves at which rank. The roster counts soldiers out in unloaded chunks too, so rank limits hold for the whole
- * army. Everything else about a recruit is saved on the recruit itself.
+ * Per-player army data saved with the world: the chosen formation, the commander's own groups, the
+ * soldiers picked for each leader (see {@link UnitPicks}), battle reports they haven't heard yet (see
+ * {@link AwayReport}), where each soldier was last seen (see {@link ArmyRoster}), and the roster of who
+ * serves at which rank.
+ * The roster counts soldiers out in unloaded chunks too, so rank limits hold for the whole army.
+ * Everything else about a recruit is saved on the recruit itself.
  */
 public class ArmyData extends SavedData {
     private static final String FILE = "villagerarmy_armies";
@@ -29,6 +36,12 @@ public class ArmyData extends SavedData {
     /** Each commander's own groups, by id. Ids are never reused, so a soldier left in a deleted group is in none. */
     private final Map<UUID, TreeMap<Integer, String>> groups = new HashMap<>();
     private final Map<UUID, Integer> nextGroupId = new HashMap<>();
+    /** By commander: the leader each hand-picked soldier belongs to. */
+    private final Map<UUID, Map<UUID, UUID>> picks = new HashMap<>();
+    /** By commander: what the army did while they were away, until someone tells them. */
+    private final Map<UUID, AwayReport.Tally> reports = new HashMap<>();
+    /** By commander: how each soldier was when it was last seen, for the army list. */
+    private final Map<UUID, Map<UUID, SoldierInfo>> sightings = new HashMap<>();
 
     public static final int MAX_GROUPS = 64;
     public static final int GROUP_NAME_LENGTH = 24;
@@ -98,6 +111,41 @@ public class ArmyData extends SavedData {
         return true;
     }
 
+    // ---------------------------------------------------------------- hand-picked units
+
+    /** The leader this soldier was picked for, or null if it wasn't. */
+    @Nullable
+    public UUID pickedLeader(UUID player, UUID soldier) {
+        return picks(player).get(soldier);
+    }
+
+    /** Everyone picked for this leader, wherever they are. */
+    public List<UUID> picksOf(UUID player, UUID leader) {
+        List<UUID> unit = new ArrayList<>();
+        picks(player).forEach((soldier, picked) -> {
+            if (picked.equals(leader)) unit.add(soldier);
+        });
+        return unit;
+    }
+
+    /** All of a commander's picks, soldier to leader. */
+    public Map<UUID, UUID> picks(UUID player) {
+        Map<UUID, UUID> mine = picks.get(player);
+        return mine == null ? Map.of() : Collections.unmodifiableMap(mine);
+    }
+
+    /** Picks a soldier for a leader, or for none with null. */
+    public void setPick(UUID player, UUID soldier, @Nullable UUID leader) {
+        Map<UUID, UUID> mine = picks.computeIfAbsent(player, p -> new HashMap<>());
+        UUID old = leader == null ? mine.remove(soldier) : mine.put(soldier, leader);
+        if (!Objects.equals(old, leader)) setDirty();
+    }
+
+    /** Reports waiting for their commander. Call {@link #setDirty} after changing one. */
+    Map<UUID, AwayReport.Tally> reports() {
+        return reports;
+    }
+
     // ---------------------------------------------------------------- the roster
 
     /** Adds a soldier to its commander's roster, or updates its rank there. */
@@ -106,10 +154,43 @@ public class ArmyData extends SavedData {
         if (old != rank) setDirty();
     }
 
-    /** Takes a soldier off the roster: it died or was dismissed. */
+    /** Takes a soldier off the roster and out of every unit: it died or was dismissed. */
     public void discharge(UUID player, UUID recruit) {
         Map<UUID, Rank> roster = rosters.get(player);
         if (roster != null && roster.remove(recruit) != null) setDirty();
+        Map<UUID, SoldierInfo> seen = sightings.get(player);
+        if (seen != null && seen.remove(recruit) != null) setDirty();
+        Map<UUID, UUID> mine = picks.get(player);
+        if (mine != null && mine.entrySet().removeIf(e -> e.getKey().equals(recruit) || e.getValue().equals(recruit))) setDirty();
+    }
+
+    /** The rank a soldier last held on the roster, even if it isn't loaded. */
+    public Rank rankOf(UUID player, UUID recruit) {
+        return rosters.getOrDefault(player, Map.of()).getOrDefault(recruit, Rank.PRIVATE_E1);
+    }
+
+    /** Everyone on a commander's roster and their rank, loaded or not. */
+    public Map<UUID, Rank> roster(UUID player) {
+        Map<UUID, Rank> roster = rosters.get(player);
+        return roster == null ? Map.of() : Collections.unmodifiableMap(roster);
+    }
+
+    /** Everyone who has an army. */
+    Set<UUID> commanders() {
+        return Set.copyOf(rosters.keySet());
+    }
+
+    /** How a soldier was when it was last seen, or null if it never was. */
+    @Nullable
+    SoldierInfo lastSeen(UUID player, UUID recruit) {
+        return sightings.getOrDefault(player, Map.of()).get(recruit);
+    }
+
+    /** Notes down how a soldier is now. Ignores anyone who isn't on the roster (any more). */
+    void see(UUID player, SoldierInfo soldier) {
+        if (!roster(player).containsKey(soldier.id())) return;
+        sightings.computeIfAbsent(player, p -> new HashMap<>()).put(soldier.id(), soldier);
+        setDirty();
     }
 
     /** How many soldiers this player has hired, wherever they are. */
@@ -172,10 +253,37 @@ public class ArmyData extends SavedData {
             nextList.add(entry);
         });
         tag.put("NextGroup", nextList);
+
+        ListTag pickList = new ListTag();
+        picks.forEach((player, mine) -> mine.forEach((soldier, leader) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Player", player);
+            entry.putUUID("Recruit", soldier);
+            entry.putUUID("Leader", leader);
+            pickList.add(entry);
+        }));
+        tag.put("UnitPicks", pickList);
+
+        ListTag reportList = new ListTag();
+        reports.forEach((player, tally) -> {
+            CompoundTag entry = tally.save();
+            entry.putUUID("Player", player);
+            reportList.add(entry);
+        });
+        tag.put("AwayReports", reportList);
+
+        ListTag seenList = new ListTag();
+        sightings.forEach((player, seen) -> seen.values().forEach(soldier -> {
+            CompoundTag entry = soldier.save();
+            entry.putUUID("Player", player);
+            seenList.add(entry);
+        }));
+        tag.put("LastSeen", seenList);
         return tag;
     }
 
-    private static ArmyData load(CompoundTag tag) {
+    /** Reads what {@link #save} wrote. */
+    public static ArmyData load(CompoundTag tag) {
         ArmyData data = new ArmyData();
         ListTag list = tag.getList("Armies", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
@@ -198,6 +306,23 @@ public class ArmyData extends SavedData {
         for (int i = 0; i < nextList.size(); i++) {
             CompoundTag entry = nextList.getCompound(i);
             data.nextGroupId.put(entry.getUUID("Player"), entry.getInt("Next"));
+        }
+        ListTag pickList = tag.getList("UnitPicks", Tag.TAG_COMPOUND);
+        for (int i = 0; i < pickList.size(); i++) {
+            CompoundTag entry = pickList.getCompound(i);
+            data.picks.computeIfAbsent(entry.getUUID("Player"), p -> new HashMap<>())
+                    .put(entry.getUUID("Recruit"), entry.getUUID("Leader"));
+        }
+        ListTag reportList = tag.getList("AwayReports", Tag.TAG_COMPOUND);
+        for (int i = 0; i < reportList.size(); i++) {
+            CompoundTag entry = reportList.getCompound(i);
+            data.reports.put(entry.getUUID("Player"), AwayReport.Tally.load(entry));
+        }
+        ListTag seenList = tag.getList("LastSeen", Tag.TAG_COMPOUND);
+        for (int i = 0; i < seenList.size(); i++) {
+            CompoundTag entry = seenList.getCompound(i);
+            data.sightings.computeIfAbsent(entry.getUUID("Player"), p -> new HashMap<>())
+                    .put(entry.getUUID("Recruit"), SoldierInfo.load(entry));
         }
         return data;
     }

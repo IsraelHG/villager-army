@@ -23,10 +23,11 @@ public final class ClientSetup {
         event.enqueueWork(() -> MenuScreens.register(ModMenus.RECRUIT.get(), RecruitScreen::new));
     }
 
-    /** Registers the command wheel key (X by default). */
+    /** Registers the command wheel key (X by default) and the army list key (; by default). */
     @SubscribeEvent
     public static void registerKeys(RegisterKeyMappingsEvent event) {
         event.register(ModKeyMappings.COMMAND_WHEEL);
+        event.register(ModKeyMappings.ARMY_LIST);
     }
 
     /** Registers the recruit model layers. */

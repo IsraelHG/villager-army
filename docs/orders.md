@@ -8,13 +8,15 @@ open for clicking. Pages are tabs along the top (or scroll), and the wheel shows
 target. Along the bottom you pick who listens: everyone, one unit type, all melee, all ranged, your Medics, or
 one of your own groups (digits pick them too).
 
+The Army list button in the top right corner opens [the army list](army-list.md).
+
 | Page | Orders |
 |---|---|
 | Movement | Move here, Follow me, Wander, Hold position, Forward, Backward, Back to position, Patrol the area, Roam when idle |
 | Stance | Passive, Defensive, Aggressive, Raid (see [Stances](#stances)) |
 | Combat | Attack, Forget targets, Follow and protect (see [Protecting someone](#protecting-someone)), Fire at will, Hold fire, Shields up/down, Strategic fire |
 | Formation | Loose, Line, Column, Square, Wedge, Circle |
-| Logistics | Upkeep, Clear upkeep, Main supply, Supply duty, Rest area, Mount, Dismount, Back to mount |
+| Logistics | Upkeep, Assign chest, Clear upkeep, Main supply, Supply duty, Rest area, Mount, Dismount, Back to mount |
 
 Right-click one of your recruits to switch it between Follow, Hold and Patrol. It answers you in
 chat, whatever its rank. Crouch + right-click opens its inventory.
@@ -26,8 +28,9 @@ inside it are attacked first, then your soldiers go back to fighting whatever th
 
 There are four:
 
-- Passive: never attack anything, even when hit.
-- Defensive: only fight when you or they get attacked.
+- Passive: never attack anything, even when hit. They do step away from a creeper that's about to blow.
+- Defensive: only fight when you or they get attacked, or when a creeper is after you, them or anyone else on
+  your side. Waiting for a creeper to strike first is one hit too late.
 - Aggressive: attack any threat on sight (hostile mobs, or anything after you or your army) and join
   your fights.
 - Raid: attack every living thing in sight that isn't on your side, villagers included.
@@ -41,7 +44,7 @@ group along the bottom first if only some of your soldiers should go.
 - They go where it goes, each with a place of its own around it.
 - They don't wait for the first hit. Anything that's after it gets attacked within 24 blocks, and so does any
   hostile mob that comes within 12 blocks in plain sight. Whatever hurts it comes first.
-- Swordsmen leave a creeper to the archers, unless it's going for the one they guard.
+- That includes creepers. They go out to meet one, so it's dealt with before it gets to the one they guard.
 - Nobody in your army attacks it, whatever their stance. You can protect a zombie if you like, but nobody has
   told the zombie.
 - Medics bandage it when it's under half health.

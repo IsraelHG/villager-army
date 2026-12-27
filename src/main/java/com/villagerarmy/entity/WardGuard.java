@@ -8,7 +8,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -170,8 +169,6 @@ public final class WardGuard {
     /** Hostile and close to the ward, without a wall or a cave roof in between. */
     private boolean isDangerous(Mob mob, LivingEntity current, double distanceSqr) {
         if (distanceSqr > DANGER_RANGE * DANGER_RANGE || !soldier.isThreat(mob)) return false;
-        // A creeper that isn't after the ward is best left to archers.
-        if (mob instanceof Creeper && !soldier.isHoldingRangedWeapon()) return false;
         return current.hasLineOfSight(mob);
     }
 

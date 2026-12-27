@@ -6,6 +6,7 @@ import com.villagerarmy.entity.RecruitEntity;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -82,6 +83,7 @@ public final class ArmyGathering {
         }
         ChainOfCommand.recompute(player.getUUID(), hired);
         ChainOfCommand.creditLeadership(hired, CHECK_TICKS);
+        ChainOfCommand.creditBonds(hired, CHECK_TICKS);
         if (soldiers.isEmpty()) return;
         List<List<RecruitEntity>> groups = together(soldiers);
         Map<UUID, Integer> old = LABELS.getOrDefault(player.getUUID(), Map.of());
@@ -251,7 +253,13 @@ public final class ArmyGathering {
         return base / 2 + anyone.getRandom().nextInt((int) base + 1);
     }
 
-    /** Forgets everything (tests). */
+    /** The next world has its own armies. */
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        reset();
+    }
+
+    /** Forgets everything. */
     public static void reset() {
         ChainOfCommand.reset();
         RankAbilities.reset();

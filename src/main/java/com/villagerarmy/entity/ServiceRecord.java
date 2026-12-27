@@ -11,9 +11,10 @@ import java.util.Map;
 /**
  * A soldier's service record: what promotion boards look at.
  * <ul>
- *   <li><b>Merit</b> builds up over a whole career and never goes down.</li>
+ *   <li><b>Merit</b> builds up over a whole career and never goes down. A soldier with clearly more of it can
+ *       take the rank of one above it.</li>
  *   <li><b>Form</b> is merit earned lately. It fades by a tenth every in-game day, so it shows how
- *       well a soldier is doing now. A soldier with better form can take the rank of one above it.</li>
+ *       well a soldier is doing now. A promotion needs a little of it, but it doesn't decide who's better.</li>
  *   <li>When it was hired and when it got its current rank, for time in service and time in grade.
  *       These count in-game days, the same days as the day counter: a night slept through counts.</li>
  *   <li>Lifetime totals of every {@link Achievement}: battles, kills, damage, awards and so on.</li>

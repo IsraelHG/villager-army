@@ -1,6 +1,7 @@
 package com.villagerarmy.supply;
 
 import com.villagerarmy.block.ArmoryBlockEntity;
+import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.order.OrderService;
 import com.villagerarmy.order.OrderType;
 import com.villagerarmy.registry.ModTags;
@@ -10,6 +11,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nullable;
+import java.util.List;
 
 /** Orders about the army's stores rather than its soldiers: marking chests, and choosing the main ones. */
 public final class DepotService {
@@ -31,6 +35,29 @@ public final class DepotService {
         return execute(player, order, OrderService.lookedAtBlockRaw(player));
     }
 
+    /**
+     * Assign chest: from now on only these soldiers use the chest, and it's the first they go to. Marks it
+     * as an upkeep chest if it wasn't one. The Upkeep order opens it to everyone again.
+     */
+    public static Component assign(ServerPlayer player, @Nullable BlockPos pos, List<RecruitEntity> soldiers) {
+        ServerLevel level = player.serverLevel();
+        if (pos == null || SupplyNetwork.itemsAt(level, pos) == null) {
+            return Component.translatable("order.villagerarmy.result.no_container");
+        }
+        DepotData data = DepotData.get(level);
+        Depot depot = data.at(level, pos);
+        if (depot != null && !depot.owner().equals(player.getUUID())) {
+            return Component.translatable("order.villagerarmy.result.depot.taken");
+        }
+        if (level.getBlockEntity(pos) instanceof ArmoryBlockEntity) {
+            return Component.translatable("order.villagerarmy.result.depot.armory_for_all");
+        }
+        if (depot != null && depot.main()) return Component.translatable("order.villagerarmy.result.depot.main_for_all");
+        if (depot == null) data.mark(level, pos, player.getUUID(), DepotType.UPKEEP);
+        data.reserve(level, data.at(level, pos), soldiers.stream().map(RecruitEntity::getUUID).toList());
+        return Component.translatable("order.villagerarmy.result.depot.assigned", soldiers.size());
+    }
+
     /** {@link #execute(ServerPlayer, OrderType)} on a given block. */
     public static Component execute(ServerPlayer player, OrderType order, BlockPos pos) {
         ServerLevel level = player.serverLevel();
@@ -50,6 +77,10 @@ public final class DepotService {
         }
         return switch (order) {
             case UPKEEP -> {
+                if (depot != null && depot.isReserved()) {
+                    data.reserve(level, depot, List.of());
+                    yield Component.translatable("order.villagerarmy.result.depot.opened");
+                }
                 if (depot != null) yield Component.translatable("order.villagerarmy.result.depot.already");
                 data.mark(level, pos, player.getUUID(), DepotType.UPKEEP);
                 yield Component.translatable("order.villagerarmy.result.depot.marked",

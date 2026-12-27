@@ -10,7 +10,8 @@ import java.util.function.Predicate;
 /**
  * What a soldier carries more of than it needs, which belongs in an upkeep chest:
  * <ul>
- *   <li><b>Food:</b> anything over {@link #MAX_MEALS}, the least filling first.</li>
+ *   <li><b>Food:</b> kinds it has no use for (see {@link FoodShare}), then anything over {@link #MAX_MEALS},
+ *       bread first.</li>
  *   <li><b>Arrows:</b> anything over one slot of the pack, special arrows first. What's in the quiver
  *       doesn't count, and an archer never goes below {@link #ARROW_RESERVE} arrows for it.</li>
  * </ul>
@@ -28,7 +29,7 @@ public final class Surplus {
     // ---------------------------------------------------------------- food
 
     public static int meals(RecruitEntity soldier) {
-        return Math.max(0, SupplyShare.meals(soldier) - MAX_MEALS);
+        return Math.max(FoodShare.leftovers(soldier), SupplyShare.meals(soldier) - MAX_MEALS);
     }
 
     /** How much more food a soldier has room for before it carries too much. */
@@ -38,21 +39,19 @@ public final class Surplus {
 
     /** The food to put away next, or an empty stack. */
     public static ItemStack nextMeal(RecruitEntity soldier) {
-        ItemStack least = ItemStack.EMPTY;
-        if (meals(soldier) <= 0) return least;
+        if (meals(soldier) <= 0) return ItemStack.EMPTY;
         SimpleContainer pack = soldier.getBackpack();
+        // Bread first, as long as enough of it is left.
+        boolean bread = FoodShare.side(soldier) == null || FoodShare.bread(soldier) - meals(soldier) >= FoodShare.RESERVE;
+        ItemStack next = ItemStack.EMPTY;
         for (int i = 0; i < pack.getContainerSize(); i++) {
             ItemStack stack = pack.getItem(i);
-            if (stack.isEmpty() || !soldier.isWantedFood(stack)) continue;
-            if (least.isEmpty() || filling(soldier, stack) < filling(soldier, least)
-                    || filling(soldier, stack) == filling(soldier, least) && stack.getCount() < least.getCount()) least = stack;
+            if (FoodShare.isLeftover(soldier, stack)) return stack;
+            if (!FoodShare.isRation(soldier, stack) || FoodShare.isBread(stack) != bread) continue;
+            // Small stacks first, to free up slots.
+            if (next.isEmpty() || stack.getCount() < next.getCount()) next = stack;
         }
-        return least;
-    }
-
-    private static int filling(RecruitEntity soldier, ItemStack stack) {
-        var food = stack.getFoodProperties(soldier);
-        return food == null ? 0 : food.getNutrition();
+        return next;
     }
 
     /** Hands extra food to {@code into}, which returns what it couldn't take. Returns how much went. */

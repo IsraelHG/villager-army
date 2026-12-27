@@ -113,7 +113,8 @@ public final class SupplyPlanner {
         for (Stock stock : stocks) {
             if (stock.depot().main()) continue;
             int count = stock.count(test);
-            if (count > most) {
+            // A chest assigned to someone gets its share, but nothing is taken out of it for the others.
+            if (count > most && !stock.depot().isReserved()) {
                 most = count;
                 rich = stock;
             }

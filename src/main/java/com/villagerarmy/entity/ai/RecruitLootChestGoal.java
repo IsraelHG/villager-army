@@ -1,7 +1,9 @@
 package com.villagerarmy.entity.ai;
 
+import com.villagerarmy.entity.FoodShare;
 import com.villagerarmy.entity.RecruitChatter;
 import com.villagerarmy.entity.RecruitEntity;
+import com.villagerarmy.entity.Surplus;
 import com.villagerarmy.entity.WeaponCare;
 import com.villagerarmy.entity.order.MovementMode;
 import com.villagerarmy.supply.DepotData;
@@ -11,6 +13,7 @@ import com.villagerarmy.world.Structures;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -22,18 +25,22 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
 
 /**
- * While following its commander around, a soldier checks chests it passes for a better weapon of
- * its kind: a better sword or axe for a fighter, a better bow for a bowman. If it finds one it takes
+ * While following its commander around, a soldier checks chests it passes for food, and for a better weapon
+ * of its kind: a better sword or axe for a fighter, a better bow for a bowman. If it finds one it takes
  * it and leaves its old weapon in its place.
  * <ul>
  *   <li>Only when following, out of combat, and with its commander close by (exploring together).</li>
- *   <li>Never if the commander issued its weapon: what you hand a soldier, it keeps.</li>
+ *   <li>Never a weapon if the commander issued the one it has: what you hand a soldier, it keeps.</li>
  *   <li>Only chests and barrels you didn't place, that are part of a structure or still hold their
  *       loot (dungeons, mineshafts, villages, temples and so on). Your own storage is left alone.</li>
- *   <li>It takes weapons and nothing else, and checks each chest only once in a while.</li>
+ *   <li>It takes the food it or a comrade nearby would eat, but leaves rare kinds like golden apples for you.</li>
+ *   <li>It takes nothing else, and checks each chest only once in a while.</li>
  * </ul>
  */
 public class RecruitLootChestGoal extends Goal {
@@ -53,7 +60,7 @@ public class RecruitLootChestGoal extends Goal {
     private int timeout;
     private int openTicks;
 
-    /** Checks loot chests nearby for a better weapon while following the owner. */
+    /** Checks loot chests nearby for food and a better weapon while following the owner. */
     public RecruitLootChestGoal(RecruitEntity recruit) {
         this.recruit = recruit;
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
@@ -63,15 +70,15 @@ public class RecruitLootChestGoal extends Goal {
     public boolean canUse() {
         if (--searchCooldown > 0) return false;
         searchCooldown = 40 + recruit.getRandom().nextInt(20);
-        if (!canLoot(recruit)) return false;
+        if (!canLoot(recruit) || recruit.getWeaponCare().isIssued() && Surplus.mealsToSpare(recruit) <= 0) return false;
         return findChest();
     }
 
-    /** Whether the soldier is free to go looking: following, unhurried, and its weapon its own. */
+    /** Whether the soldier is free to go looking: following and unhurried. */
     static boolean canLoot(RecruitEntity recruit) {
         if (!(recruit.level() instanceof ServerLevel) || !recruit.isHired()) return false;
         if (recruit.getMode() != MovementMode.FOLLOW || recruit.getTarget() != null || recruit.isPassenger()) return false;
-        if (recruit.getWeaponCare().isIssued() || recruit.isMovementBusy() || recruit.isEatingFood()) return false;
+        if (recruit.isMovementBusy() || recruit.isEatingFood()) return false;
         Player owner = recruit.getOwner();
         return owner != null && owner.level() == recruit.level() && owner.distanceToSqr(recruit) < OWNER_NEARBY_SQR;
     }
@@ -141,8 +148,11 @@ public class RecruitLootChestGoal extends Goal {
         Vec3 center = Vec3.atCenterOf(chest);
         recruit.getLookControl().setLookAt(center.x, center.y, center.z);
         if (openTicks > 0) {
-            // Rummage for a moment with the lid up, then make the swap and close it.
-            if (--openTicks == 10) takeWeapon();
+            // Rummage for a moment with the lid up, then take what it came for and close it.
+            if (--openTicks == 10) {
+                boolean food = takeFood();
+                if (!takeWeapon() && food) recruit.getChatter().event(RecruitChatter.Topic.FOUND_FOOD);
+            }
             if (openTicks == 0) {
                 setOpen(false);
                 finish();
@@ -155,7 +165,7 @@ public class RecruitLootChestGoal extends Goal {
         }
         recruit.getNavigation().stop();
         slot = findBetterWeapon();
-        if (slot < 0) {
+        if (slot < 0 && !hasFood()) {
             finish();
             return;
         }
@@ -175,6 +185,7 @@ public class RecruitLootChestGoal extends Goal {
                 || !(level.getBlockEntity(chest) instanceof RandomizableContainerBlockEntity container)) return -1;
         // Opening it is what fills an unopened chest with its loot, as for a player.
         container.unpackLootTable(null);
+        if (recruit.getWeaponCare().isIssued()) return -1;
         WeaponCare.Kind kind = recruit.getWeaponCare().kind();
         double best = WeaponCare.score(recruit.getMainHandItem(), kind) * BETTER_BY;
         int bestSlot = -1;
@@ -188,16 +199,55 @@ public class RecruitLootChestGoal extends Goal {
         return bestSlot;
     }
 
-    private void takeWeapon() {
-        if (slot < 0 || !(recruit.level().getBlockEntity(chest) instanceof RandomizableContainerBlockEntity container)) return;
+    private boolean hasFood() {
+        if (!(recruit.level().getBlockEntity(chest) instanceof RandomizableContainerBlockEntity container)) return false;
+        for (int i = 0; i < container.getContainerSize(); i++) {
+            if (canPack(container.getItem(i))) return true;
+        }
+        return false;
+    }
+
+    private boolean canPack(ItemStack stack) {
+        return FoodShare.worthTaking(recruit, stack) && recruit.getBackpack().canAddItem(stack.copyWithCount(1));
+    }
+
+    /** Takes all the food someone here would eat, as much as it may carry. Returns whether it got any. */
+    private boolean takeFood() {
+        if (!(recruit.level().getBlockEntity(chest) instanceof RandomizableContainerBlockEntity container)) return false;
+        boolean took = false;
+        // The most filling food first, so it doesn't take carrots along only to find steak under them.
+        List<Integer> slots = new ArrayList<>();
+        for (int i = 0; i < container.getContainerSize(); i++) slots.add(i);
+        slots.sort(Comparator.comparingDouble(i -> -FoodShare.saturation(recruit, container.getItem(i))));
+        for (int i : slots) {
+            ItemStack stack = container.getItem(i);
+            if (!canPack(stack)) continue;
+            int amount = Math.min(stack.getCount(), Surplus.mealsToSpare(recruit));
+            ItemStack rest = recruit.getBackpack().addItem(stack.copyWithCount(amount));
+            if (rest.getCount() == amount) continue;
+            container.removeItem(i, amount - rest.getCount());
+            took = true;
+        }
+        if (!took) return false;
+        container.setChanged();
+        recruit.swing(InteractionHand.MAIN_HAND);
+        recruit.playSound(SoundEvents.ITEM_PICKUP, 0.4F, 1.2F);
+        recruit.getChatter().onFoundFood();
+        return true;
+    }
+
+    /** Swaps its weapon for the one it found. Returns whether it did. */
+    private boolean takeWeapon() {
+        if (slot < 0 || !(recruit.level().getBlockEntity(chest) instanceof RandomizableContainerBlockEntity container)) return false;
         ItemStack found = container.getItem(slot);
-        if (found.isEmpty()) return;
+        if (found.isEmpty()) return false;
         ItemStack old = recruit.getMainHandItem().copy();
         container.setItem(slot, old);
         container.setChanged();
         recruit.setItemSlot(EquipmentSlot.MAINHAND, found.copy());
         recruit.swing(InteractionHand.MAIN_HAND);
         recruit.getChatter().sayNow(RecruitChatter.Topic.NEW_WEAPON);
+        return true;
     }
 
     private void setOpen(boolean open) {

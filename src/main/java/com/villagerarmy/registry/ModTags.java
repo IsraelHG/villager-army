@@ -13,6 +13,8 @@ import net.minecraft.world.item.Item;
 public final class ModTags {
     /** Worthless items a recruit throws away when it needs room in its pack. */
     public static final TagKey<Item> JUNK = item("junk");
+    /** Counts as bread, which every soldier carries besides one other kind of food. */
+    public static final TagKey<Item> BREAD = item("bread");
     /** Items that go in a recruit's quiver slot and hold arrows (see Quivers). */
     public static final TagKey<Item> QUIVERS = item("quivers");
     /**

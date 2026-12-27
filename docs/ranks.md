@@ -79,8 +79,9 @@ Promotion is earned, and slowly. A promotion board sits once a minute and needs 
   in a big army: a Brigadier General needs 150 soldiers and a General 400, so raise
   `maxRecruitsPerPlayer` (50 by default) if you want to see one.
 
-When a rank is full, a soldier in clearly better recent form (merit earned lately, which fades every
-day) takes it from the holder in the worst form, who steps down a rank. Promotions to Sergeant First
+When a rank is full, a soldier who qualifies for it can take it from the holder with the least merit, who steps
+down a rank. It needs at least 10% more merit than the holder. Merit counts everything both have done since they
+were hired, so one good battle doesn't beat weeks of work. Promotions to Sergeant First
 Class and above, and every warrant and commission, wait for you: the board tells you who's ready and
 you promote them from their screen (`seniorPromotionsNeedApproval`). Set `promotionsNeedApproval`
 and every promotion waits for you. Hover over a soldier's merit to see the whole checklist for its
@@ -157,6 +158,35 @@ Units work at any size, and the soldier's screen shows which one it's in.
   squad (9)". Pick it and your orders go to that unit only.
 - When a leader falls, its platoon sergeant (or its most senior soldier) takes over and says so.
 
+### Picking a leader's soldiers
+
+If you'd rather decide yourself, crouch and right-click a leader and click the helmet at the right end
+of its XP bar. The list shows every soldier it could lead: rank and name, what it fights with, and who
+it's with now (gold means you picked it for that leader). Click a soldier to put it in the unit, and
+click it again to take it out. The search box looks through names, ranks, unit types and leaders.
+
+- The soldiers you pick stay with that leader for good, wherever they are. While one of them is far
+  away or in another dimension the pick waits, and the soldier helps out in another unit until then.
+- A leader you've picked soldiers for takes only those. Everyone else still finds a unit on their own,
+  or answers straight to you if no leader has room.
+- A leader you pick brings its own soldiers. Put two Sergeants under a Lieutenant, pick a squad for each,
+  and you have a platoon put together by hand. Sergeants Major and other senior NCOs can lead their own
+  unit this way too, instead of serving beside an officer.
+- A leader can only have soldiers who lead a smaller unit than it does, or who rank below it if they
+  lead the same kind.
+- **Keep current soldiers** picks everyone who serves directly under the leader now. **Back to
+  automatic** lets them all go.
+- If the leader falls or is dismissed, the next in line gets the soldiers you picked, the most senior
+  first if it can't lead that many. If nobody there can lead, they find a unit on their own again.
+
+| Leader | Soldiers you can pick |
+|---|---|
+| Corporal | 4 |
+| Sergeant, Staff Sergeant | 10 |
+| Sergeant First Class, Lieutenants | 30 |
+| Master Sergeant and Captain, and up | No limit |
+| Privates, Specialists, warrant officers | None, they don't lead a unit |
+
 ## Rank abilities
 
 A Corporal's fire team hits 5% harder near it. A Sergeant rallies its soldiers when
@@ -168,3 +198,22 @@ guard a wider area around their post, a Major doubles the area an Attack order c
 under a Lieutenant Colonel defend villagers nearby, a Colonel's brigade hits 5% harder, and the
 senior General gives the whole army 3% more damage and 3% less damage taken per star. Turn them off
 with `rankAbilities` in the config.
+
+The damage bonuses count for arrows and bolts as well as for melee. To see what a soldier is getting at the
+moment, open its [buff list](soldiers.md#buffs).
+
+## Bonds
+
+Soldiers who stay with one leader learn to fight beside it. For every 2 days a soldier serves under the
+same leader it does 1% more damage and takes 1% less, up to 5% of each after 10 days. The leader has to be
+within 32 blocks.
+
+- It counts for the leader the soldier answers to directly. Its leader's leader doesn't count.
+- A day here is 20 minutes with the soldier loaded and you in the world. Sleeping through the night doesn't
+  speed it up.
+- Under a new leader it starts from nothing, but the old bond isn't lost. Send the soldier back and it picks
+  up where it left off. A soldier remembers eight leaders.
+- Units that sort themselves build bonds too. They just get shuffled more, so
+  [picking the soldiers](#picking-a-leaders-soldiers) is the surest way to a strong one.
+
+Turn it off with `leaderBonds` in the config.

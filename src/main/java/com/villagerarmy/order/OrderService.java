@@ -88,6 +88,10 @@ public final class OrderService {
 
     /** Gives an order to the player's recruits in range (one unit type, or all) and returns the message to show. */
     public static Component execute(ServerPlayer player, OrderType order, int unit) {
+        // For everyone there's the Upkeep order. This would only lock out whoever is out of range.
+        if (order == OrderType.ASSIGN_CHEST && unit == Selector.ALL) {
+            return Component.translatable("order.villagerarmy.result.depot.pick_who");
+        }
         List<RecruitEntity> recruits = recruitsInRange(player, unit, rangeOf(order));
         Component result = execute(player, order, recruits);
         if (order == OrderType.FOLLOW && unit != Selector.ALL && !recruits.isEmpty()) answerCall(player, unit, recruits);
@@ -242,6 +246,9 @@ public final class OrderService {
                 if (depots.of(player.getUUID(), DepotType.UPKEEP).size() < 2 && depots.of(player.getUUID(), DepotType.ARMORY).size() < 2) {
                     return Component.translatable("order.villagerarmy.result.depot.too_few");
                 }
+            }
+            case ASSIGN_CHEST -> {
+                return DepotService.assign(player, lookedAtBlockRaw(player), recruits);
             }
             case REST -> {
                 BlockPos target = lookedAtBlock(player);

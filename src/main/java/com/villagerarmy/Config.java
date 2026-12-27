@@ -35,7 +35,7 @@ public final class Config {
     public static final ForgeConfigSpec.ConfigValue<String> OWNER_TITLE;
     public static final ForgeConfigSpec.BooleanValue ALWAYS_SHOW_NAMES;
     public static final ForgeConfigSpec.BooleanValue SPEECH_BUBBLES;
-    public static final ForgeConfigSpec.BooleanValue SPEECH_IN_CHAT;
+    public static final ForgeConfigSpec.BooleanValue SMALL_TALK_IN_CHAT;
     public static final ForgeConfigSpec.BooleanValue BATTLE_REPORTS;
     public static final ForgeConfigSpec.IntValue CHATTER_SECONDS;
 
@@ -78,6 +78,8 @@ public final class Config {
     // Army
     public static final ForgeConfigSpec.BooleanValue ORDER_RELAY;
     public static final ForgeConfigSpec.BooleanValue RANK_ABILITIES;
+    public static final ForgeConfigSpec.BooleanValue LEADER_BONDS;
+    public static final ForgeConfigSpec.IntValue SHIELD_BLOCK_CHANCE;
 
     // Supply
     public static final ForgeConfigSpec.IntValue UPKEEP_RANGE;
@@ -85,6 +87,8 @@ public final class Config {
     public static final ForgeConfigSpec.IntValue UPKEEP_ARROWS;
     public static final ForgeConfigSpec.IntValue ARMORY_STOCK;
     public static final ForgeConfigSpec.IntValue SUPPLY_RANGE;
+    public static final ForgeConfigSpec.IntValue FOOD_SHARE_MARGIN;
+    public static final ForgeConfigSpec.IntValue FOOD_SHARE_WAIT;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -137,9 +141,9 @@ public final class Config {
                 .define("alwaysShowNames", true);
         SPEECH_BUBBLES = b.comment("Show what recruits say in a speech bubble above their heads.")
                 .define("speechBubbles", true);
-        SPEECH_IN_CHAT = b.comment("Also send what your NCOs (Corporal and up) say to your chat. Lower ranks only use speech bubbles;",
-                        "alerts like a broken weapon or running out of food always reach your chat.")
-                .define("speechInChat", true);
+        SMALL_TALK_IN_CHAT = b.comment("Also send everything your NCOs and officers (Corporal and up) say near you to your chat.",
+                        "When off, chat only gets what you need to know, like a soldier out of food or stuck, whatever its rank.")
+                .define("smallTalkInChat", false);
         BATTLE_REPORTS = b.comment("After each battle, send a short report to chat: how long it lasted and who did best.")
                 .define("battleReports", true);
         CHATTER_SECONDS = b.comment("Roughly how many seconds between a recruit's idle remarks. 0 turns idle chatter off;",
@@ -153,6 +157,9 @@ public final class Config {
                 .define("creditKillsToOwner", true);
         FRIENDLY_FIRE = b.comment("Let recruits' arrows hurt their owner. Recruits never hurt each other, and you can't hurt your own.")
                 .define("friendlyFire", false);
+        SHIELD_BLOCK_CHANCE = b.comment("Chance (in percent) that a soldier with a shield blocks a melee hit from the front.",
+                        "Arrows it sees coming don't depend on this.")
+                .defineInRange("shieldBlockChance", 35, 0, 100);
         b.pop();
 
         b.push("leveling");
@@ -231,6 +238,9 @@ public final class Config {
         RANK_ABILITIES = b.comment("Ranks give bonuses to the soldiers under them, like a Sergeant's rally or a General's",
                         "army-wide damage bonus. Off: ranks only lead and talk.")
                 .define("rankAbilities", true);
+        LEADER_BONDS = b.comment("Soldiers fight better near a leader they have served under for a while: 1% more damage and",
+                        "1% less damage taken for every 2 days, up to 5%.")
+                .define("leaderBonds", true);
         b.pop();
 
         b.push("supply");
@@ -246,6 +256,11 @@ public final class Config {
                 .defineInRange("armoryStock", 2, 0, 16);
         SUPPLY_RANGE = b.comment("How far (in blocks) from its post a soldier on supply duty looks after chests and armories.")
                 .defineInRange("supplyDutyRange", 128, 16, 512);
+        FOOD_SHARE_MARGIN = b.comment("How many more meals than a comrade a soldier has to carry before it shares them.",
+                        "A comrade with no food at all always gets some.")
+                .defineInRange("foodShareMargin", 8, 2, 64);
+        FOOD_SHARE_WAIT = b.comment("Seconds before two soldiers who shared food do so again. Soldiers with no food don't have to wait.")
+                .defineInRange("foodShareWait", 120, 0, 3600);
         b.pop();
 
         SPEC = b.build();

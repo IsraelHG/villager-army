@@ -56,6 +56,7 @@ public class MovementGameTests {
     // ---------------------------------------------------------------- setting up
 
     private static void floor(GameTestHelper helper) {
+        TestGround.await(helper, SIZE);
         for (int x = 0; x < SIZE; x++) {
             for (int z = 0; z < SIZE; z++) helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
         }

@@ -71,7 +71,8 @@ public final class SkillEffects {
     static final double CLEAVE_RANGE = 2.5D;
     static final double KEEN_EYES_RANGE = 24.0D;
     static final double HORN_RANGE = 24.0D;
-    static final double RATIONING_RANGE = 8.0D;
+    public static final double RATIONING_RANGE = 8.0D;
+    public static final double PATHFINDER_SPEED = 0.15D;
     static final double AURA_RANGE = 16.0D;
     static final int DRESSING_SECONDS = 3;
     static final int SPLASH_COOLDOWN = 30;
@@ -151,10 +152,17 @@ public final class SkillEffects {
         Training training = training();
         float factor = 1.0F;
         if (training.has(Skill.SAPPER) && source.is(DamageTypeTags.IS_EXPLOSION)) factor *= Math.max(0.2F, 1.0F - 0.5F * power());
-        if (training.has(Skill.SHIELD_WALL) && recruit.hasShield() && shieldBeside()) {
-            factor *= Math.max(0.5F, 1.0F - 0.2F * power());
-        }
-        return factor;
+        return factor * shieldWall();
+    }
+
+    /** How much of a hit the soldier takes behind its Shield Wall: 1 without one. */
+    public float shieldWall() {
+        return training().has(Skill.SHIELD_WALL) && recruit.hasShield() && shieldBeside() ? Math.max(0.5F, 1.0F - 0.2F * power()) : 1.0F;
+    }
+
+    /** How fast soldiers near a Quartermaster with Rationing get hungry: 1 is normal. */
+    public static float rationing(RecruitEntity quartermaster) {
+        return Math.max(0.4F, 1.0F - 0.25F * Training.power(quartermaster.getRank()));
     }
 
     private boolean shieldBeside() {
@@ -257,7 +265,7 @@ public final class SkillEffects {
         if (speed == null) return;
         boolean wanted = training.has(Skill.PATHFINDER);
         AttributeModifier current = speed.getModifier(PATHFINDER_ID);
-        double amount = 0.15D * power();
+        double amount = PATHFINDER_SPEED * power();
         if (current != null && (!wanted || current.getAmount() != amount)) speed.removeModifier(PATHFINDER_ID);
         if (wanted && speed.getModifier(PATHFINDER_ID) == null) {
             speed.addTransientModifier(new AttributeModifier(PATHFINDER_ID, "Pathfinder", amount, AttributeModifier.Operation.MULTIPLY_BASE));
@@ -288,7 +296,7 @@ public final class SkillEffects {
         float healing = 1.0F;
         for (RecruitEntity comrade : comrades(AURA_RANGE)) {
             if (comrade.getTraining().has(Skill.RATIONING) && comrade.distanceToSqr(recruit) <= RATIONING_RANGE * RATIONING_RANGE) {
-                hunger = Math.min(hunger, Math.max(0.4F, 1.0F - 0.25F * Training.power(comrade.getRank())));
+                hunger = Math.min(hunger, rationing(comrade));
             }
             hunger = Math.min(hunger, RankAbilities.hungerFactor(comrade.getRank()));
             healing = Math.max(healing, RankAbilities.healingFactor(comrade.getRank()));

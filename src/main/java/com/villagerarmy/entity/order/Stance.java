@@ -6,7 +6,7 @@ import java.util.Locale;
 public enum Stance {
     /** Never attacks anything, even when hit. */
     PASSIVE,
-    /** Only fights when its owner or the recruit itself is attacked. */
+    /** Only fights when its owner or the recruit itself is attacked, or when a creeper is after someone on its side. */
     DEFENSIVE,
     /** Also attacks any threat on sight: hostile mobs, and anything going after the owner or the army. Joins the owner's fights. */
     AGGRESSIVE,

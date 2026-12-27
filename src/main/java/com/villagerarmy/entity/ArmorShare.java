@@ -119,11 +119,6 @@ public final class ArmorShare {
         return level(soldier.getItemBySlot(slot), Enchantments.BINDING_CURSE) == 0;
     }
 
-    private static boolean higherRank(RecruitEntity a, RecruitEntity b) {
-        if (a.getRank() != b.getRank()) return a.getRank().seniority() > b.getRank().seniority();
-        return a.getExperienceLevel() > b.getExperienceLevel();
-    }
-
     // ---------------------------------------------------------------- picking up
 
     /** Whether armor on the ground is worth picking up: better than what the soldier wears, or a comrade nearby would wear it. */
@@ -183,7 +178,7 @@ public final class ArmorShare {
             RecruitEntity upgrade = null;
             for (RecruitEntity other : comrades) {
                 if (!canChange(other, slot) || !better(piece, other.getItemBySlot(slot), slot)) continue;
-                if (upgrade == null || higherRank(other, upgrade)) upgrade = other;
+                if (upgrade == null || other.outranks(upgrade)) upgrade = other;
             }
             if (upgrade == null) continue;
             pack.setItem(i, ItemStack.EMPTY);
@@ -203,9 +198,9 @@ public final class ArmorShare {
             if (mine.isEmpty()) continue;
             RecruitEntity senior = null;
             for (RecruitEntity other : comrades) {
-                if (!higherRank(other, soldier) || !canChange(other, slot)) continue;
+                if (!other.outranks(soldier) || !canChange(other, slot)) continue;
                 if (!better(mine, other.getItemBySlot(slot), slot)) continue;
-                if (senior == null || higherRank(other, senior)) senior = other;
+                if (senior == null || other.outranks(senior)) senior = other;
             }
             if (senior == null) continue;
             ItemStack given = mine.copy();

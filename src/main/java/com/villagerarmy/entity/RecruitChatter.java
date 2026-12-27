@@ -18,8 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * something happens (spotting an enemy, a kill, eating, getting badly hurt, running out of food or
  * arrows, levelling up). Lines live in the language file as {@code chatter.villagerarmy.<topic>.<n>}.
  *
- * <p>Lines show as speech bubbles. Only NCOs, and important lines (low health, stuck, promoted, no
- * weapon, food or arrows and the like), also go to chat.
+ * <p>Lines show as speech bubbles. Only what the commander needs to know (low health, stuck, no weapon, food
+ * or arrows and the like) also goes to chat, whatever the rank, so small talk never buries it.
  *
  * <p>Soldiers also talk to each other: short conversations of three lines, two soldiers taking turns
  * ({@code conversation.villagerarmy.<n>.1} to {@code .3}), and a word back and forth whenever they
@@ -49,6 +49,9 @@ public final class RecruitChatter {
         GIVE_ARMOR(6, Relation.values()), THANKS_ARMOR(6, Relation.values()),
         ARMOR_UP(8, Relation.UP, Relation.PEER), ARMOR_ACCEPT(8, Relation.DOWN, Relation.PEER),
         WORST_GEAR_REPLY(10, Relation.DOWN, Relation.PEER),
+        // Food: found in a chest, passed up or down the ranks, and thrown out.
+        FOUND_FOOD(10), TOSS_FOOD(10), FOOD_UP(8, Relation.UP, Relation.PEER), FOOD_ACCEPT(8, Relation.DOWN, Relation.PEER),
+        FOOD_DOWN(8, Relation.DOWN, Relation.PEER), LEFTOVERS(10, Relation.UP, Relation.PEER),
         // Rank abilities and skills.
         RALLY(8), FOCUS(6), HORN_CALL(6), HEAL(8), REPAIR(6), LAMP(5), LEARNED(8), SPECIALTY_CHOSEN(6),
         SKILL_READY(6), SPECIALTY_READY(6),
@@ -80,13 +83,21 @@ public final class RecruitChatter {
                     + "." + variant;
         }
 
-        /** Lines the owner needs to hear: these always go to chat, whatever the soldier's rank. */
+        /** Lines worth saying whoever else is talking: these don't wait their turn. */
         public boolean important() {
             return switch (this) {
                 case NO_FOOD, NO_AMMO, STUCK, WEAPON_BROKE, NO_WEAPON, LOW_HEALTH, PROMOTED, DEMOTED, TO_COMMANDER,
                         SKILL_READY, SPECIALTY_READY, ROUTE_LOST, UPKEEP_EMPTY, SUPPLY_OUT, SUPPLY_STUCK -> true;
                 default -> false;
             };
+        }
+
+        /**
+         * Lines the owner needs to know about, which also go to chat. A promotion or demotion has a message of its
+         * own there already, and handing over gear is plain to see.
+         */
+        public boolean goesToChat() {
+            return important() && this != PROMOTED && this != DEMOTED && this != TO_COMMANDER;
         }
 
         public int variants() {
@@ -250,7 +261,7 @@ public final class RecruitChatter {
         if (!commanderAway || distance > COMMANDER_NEAR * COMMANDER_NEAR || !recruit.hasLineOfSight(owner)) return;
         commanderAway = false;
         // A report of what happened while they were away does the greeting instead.
-        if (com.villagerarmy.army.AwayReport.hasReport(owner.getUUID())) return;
+        if (com.villagerarmy.army.AwayReport.hasReport(recruit.getServer(), owner.getUUID())) return;
         long now = recruit.level().getGameTime();
         Long last = LAST_GREETING_BY_ARMY.get(armyOf());
         if (last != null && now - last < COMMANDER_GAP && now >= last) return;
@@ -285,7 +296,7 @@ public final class RecruitChatter {
      */
     public void shout(Topic topic, @Nullable RecruitEntity to) {
         markSpoken();
-        recruit.say(to == null ? line(topic, recruit.getRandom()) : lineTo(topic, to), null);
+        recruit.say(to == null ? line(topic, recruit.getRandom()) : lineTo(topic, to));
     }
 
     /** A random line on a topic, said to nobody in particular. */
@@ -321,7 +332,7 @@ public final class RecruitChatter {
         if (!offer.important() && !armyQuiet(ARMY_GAP_EVENT)) return;
         markSpoken();
         recruit.getLookControl().setLookAt(partner);
-        recruit.say(lineTo(offer, partner), null);
+        recruit.say(lineTo(offer, partner));
         partner.getChatter().queue(partner.getChatter().lineTo(reply, recruit), 2, recruit);
     }
 
@@ -331,19 +342,14 @@ public final class RecruitChatter {
      * it's the highest rank around, may remark on the privileges of rank.
      */
     public void afterHandUp(RecruitEntity senior, java.util.List<RecruitEntity> comrades) {
-        boolean lowest = comrades.stream().noneMatch(c -> outranks(recruit, c));
-        boolean top = comrades.stream().noneMatch(c -> c != senior && outranks(c, senior)) && outranks(senior, recruit);
+        boolean lowest = comrades.stream().noneMatch(recruit::outranks);
+        boolean top = comrades.stream().noneMatch(c -> c != senior && c.outranks(senior)) && senior.outranks(recruit);
         if (lowest && recruit.getRandom().nextInt(2) == 0) {
             queue(lineTo(Topic.WORST_GEAR, senior), 5, senior);
             senior.getChatter().queue(senior.getChatter().lineTo(Topic.WORST_GEAR_REPLY, recruit), 8, recruit);
         } else if (top && recruit.getRandom().nextInt(3) == 0) {
             senior.getChatter().queue(senior.getChatter().lineTo(Topic.BEST_GEAR, recruit), 5, recruit);
         }
-    }
-
-    private static boolean outranks(RecruitEntity a, RecruitEntity b) {
-        if (a.getRank() != b.getRank()) return a.getRank().seniority() > b.getRank().seniority();
-        return a.getExperienceLevel() > b.getExperienceLevel();
     }
 
     /**
@@ -516,7 +522,7 @@ public final class RecruitChatter {
             it.remove();
             if (next.partner != null) recruit.getLookControl().setLookAt(next.partner);
             if (next.important) recruit.alert(next.line);
-            else recruit.say(next.line, null);
+            else recruit.say(next.line);
             markSpoken();
         }
     }
@@ -580,15 +586,15 @@ public final class RecruitChatter {
         markSpoken();
         int variant = 1 + recruit.getRandom().nextInt(topic.variants);
         Component line = Component.translatable(topic.key(variant), Config.OWNER_TITLE.get());
-        if (topic.important()) recruit.alert(line);
-        else recruit.say(line, null);
+        if (topic.goesToChat()) recruit.alert(line);
+        else recruit.say(line);
         return true;
     }
 
     private boolean sayLine(Component line, long armyGap) {
         if (!armyQuiet(armyGap)) return false;
         markSpoken();
-        recruit.say(line, null);
+        recruit.say(line);
         return true;
     }
 }

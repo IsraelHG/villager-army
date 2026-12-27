@@ -1,6 +1,7 @@
 package com.villagerarmy.gametest;
 
 import com.mojang.authlib.GameProfile;
+import com.villagerarmy.Config;
 import com.villagerarmy.compat.ActivationRange;
 import com.villagerarmy.VillagerArmy;
 import com.villagerarmy.army.Achievement;
@@ -57,10 +58,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.horse.Horse;
@@ -105,6 +106,7 @@ public class RecruitGameTests {
     private static final String TEMPLATE = "empty";
 
     private static void floor(GameTestHelper helper) {
+        TestGround.await(helper, 5);
         for (int x = 0; x < 5; x++) {
             for (int z = 0; z < 5; z++) {
                 helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
@@ -522,20 +524,15 @@ public class RecruitGameTests {
     }
 
     @GameTest(template = TEMPLATE, timeoutTicks = 200)
-    public static void swordsmanHitsAndRaisesShieldBetweenSwings(GameTestHelper helper) {
+    public static void swordsmanWithAShieldLandsAHit(GameTestHelper helper) {
         RecruitEntity recruit = spawnHired(helper);
         recruit.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         recruit.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
         Zombie zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(4, 1, 4));
         zombie.setNoAi(true);
         recruit.setTarget(zombie);
-        boolean[] guarded = {false};
-        helper.onEachTick(() -> {
-            if (recruit.isUsingItem() && recruit.getUsedItemHand() == InteractionHand.OFF_HAND) guarded[0] = true;
-        });
         helper.succeedWhen(() -> {
             helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "The swordsman should land a hit");
-            helper.assertTrue(guarded[0], "The swordsman should raise its shield between swings");
         });
     }
 
@@ -623,7 +620,7 @@ public class RecruitGameTests {
     }
 
     @GameTest(template = TEMPLATE)
-    public static void betterFormTakesAFullRank(GameTestHelper helper) {
+    public static void aBetterCareerTakesAFullRank(GameTestHelper helper) {
         floor(helper);
         Player commander = helper.makeMockPlayer();
         List<RecruitEntity> army = new ArrayList<>();
@@ -643,8 +640,44 @@ public class RecruitGameTests {
         train(challenger);
 
         PromotionBoard.review(helper.getLevel().getServer(), commander.getUUID());
-        helper.assertTrue(challenger.getRank() == Rank.SPECIALIST, "The PFC in better form should take the SPC rank");
+        helper.assertTrue(challenger.getRank() == Rank.SPECIALIST, "The PFC who did more should take the SPC rank");
         helper.assertTrue(holder.getRank() == Rank.PRIVATE_FIRST_CLASS, "The outperformed SPC should step down");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void oneGoodBattleDoesNotBeatACareer(GameTestHelper helper) {
+        floor(helper);
+        Player commander = helper.makeMockPlayer();
+        List<RecruitEntity> army = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            RecruitEntity soldier = spawnForHire(helper, new BlockPos(1 + i, 1, 2));
+            soldier.hire(commander);
+            army.add(soldier);
+        }
+        // Weeks of work, but nothing lately.
+        RecruitEntity veteran = army.get(0);
+        veteran.setRank(Rank.SPECIALIST);
+        veteran.getServiceRecord().addMerit(3000);
+        serveDays(veteran, 60);
+        RecruitEntity newcomer = army.get(1);
+        newcomer.setRank(Rank.PRIVATE_FIRST_CLASS);
+        qualify(newcomer, Rank.SPECIALIST);
+        train(newcomer);
+        ServiceRecord record = newcomer.getServiceRecord();
+        helper.assertTrue(record.form() > veteran.getServiceRecord().form() * 2.0F, "The newcomer did far more lately");
+
+        PromotionBoard.review(helper.getLevel().getServer(), commander.getUUID());
+        helper.assertTrue(veteran.getRank() == Rank.SPECIALIST && newcomer.getRank() == Rank.PRIVATE_FIRST_CLASS,
+                "That's not enough to take a veteran's rank");
+        // A bit more merit isn't either, but clearly more is.
+        record.addMerit(veteran.getServiceRecord().merit() + 30 - record.merit());
+        PromotionBoard.review(helper.getLevel().getServer(), commander.getUUID());
+        helper.assertTrue(veteran.getRank() == Rank.SPECIALIST, "It has to be clearly more");
+        record.addMerit(veteran.getServiceRecord().merit() / 9);
+        PromotionBoard.review(helper.getLevel().getServer(), commander.getUUID());
+        helper.assertTrue(newcomer.getRank() == Rank.SPECIALIST && veteran.getRank() == Rank.PRIVATE_FIRST_CLASS,
+                "Once it has done more over its career, the rank is its own");
         helper.succeed();
     }
 
@@ -972,16 +1005,30 @@ public class RecruitGameTests {
     }
 
     @GameTest(template = TEMPLATE)
-    public static void onlyNcosTalkInChat(GameTestHelper helper) {
-        RecruitEntity recruit = spawnHired(helper);
-        recruit.setNoAi(true);
+    public static void onlyImportantLinesReachChat(GameTestHelper helper) {
         List<Component> heard = new ArrayList<>();
-        Player listener = listeningPlayer(helper, heard);
-        recruit.say(Component.literal("hello"), listener);
-        helper.assertTrue(heard.isEmpty(), "A private only uses its speech bubble");
-        recruit.setRank(Rank.SERGEANT);
-        recruit.say(Component.literal("hello"), listener);
-        helper.assertTrue(heard.size() == 1, "A sergeant is heard in chat");
+        Player commander = listeningPlayer(helper, heard);
+        RecruitEntity soldier = new RecruitEntity(ModEntities.RECRUIT.get(), helper.getLevel()) {
+            @Override
+            public Player getOwner() {
+                return commander;
+            }
+        };
+        soldier.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5D, 1.0D, 1.5D)));
+        soldier.hire(commander);
+        for (Rank rank : List.of(Rank.PRIVATE_E1, Rank.SERGEANT, Rank.GENERAL)) {
+            soldier.setRank(rank);
+            heard.clear();
+            soldier.say(Component.literal("Nice weather."));
+            soldier.getChatter().shout(RecruitChatter.Topic.PATCHING, null);
+            soldier.getChatter().sayNow(RecruitChatter.Topic.PROMOTED);
+            helper.assertTrue(heard.isEmpty(), "Small talk stays in bubbles for a " + rank + ", got " + heard.size());
+            soldier.getChatter().sayNow(RecruitChatter.Topic.STUCK);
+            helper.assertTrue(heard.size() == 1, "Being stuck reaches the chat from a " + rank + ", got " + heard.size());
+        }
+        for (RecruitChatter.Topic topic : RecruitChatter.Topic.values()) {
+            helper.assertTrue(!topic.goesToChat() || topic.important(), topic + " can't be in chat without being important");
+        }
         helper.succeed();
     }
 
@@ -993,6 +1040,11 @@ public class RecruitGameTests {
     }
     /** A player that remembers what it's told in chat. */
     private static Player listeningPlayer(GameTestHelper helper, List<Component> heard) {
+        return listeningPlayer(helper, heard, new ArrayList<>());
+    }
+
+    /** One that also remembers what it's shown above the hotbar. */
+    private static Player listeningPlayer(GameTestHelper helper, List<Component> heard, List<Component> shown) {
         return new Player(helper.getLevel(), helper.absolutePos(new BlockPos(0, 1, 0)), 0.0F,
                 new GameProfile(UUID.randomUUID(), "listener")) {
             @Override
@@ -1009,19 +1061,26 @@ public class RecruitGameTests {
             public void sendSystemMessage(Component message) {
                 heard.add(message);
             }
+
+            @Override
+            public void displayClientMessage(Component message, boolean aboveHotbar) {
+                if (aboveHotbar) shown.add(message);
+                else heard.add(message);
+            }
         };
     }
 
     @GameTest(template = TEMPLATE)
-    public static void rightClickAnswersInChatAtAnyRank(GameTestHelper helper) {
+    public static void rightClickAnswersAboveTheHotbar(GameTestHelper helper) {
         RecruitEntity recruit = spawnHired(helper);
         recruit.setNoAi(true);
         List<Component> heard = new ArrayList<>();
-        recruit.cycleOrder(listeningPlayer(helper, heard));
-        helper.assertTrue(recruit.getRank() == Rank.PRIVATE_E1 && heard.size() == 1, "A private answers an order in chat");
-        helper.assertTrue(RecruitChatter.Topic.LOW_HEALTH.important() && RecruitChatter.Topic.PROMOTED.important()
-                && RecruitChatter.Topic.STUCK.important(), "Low health, promotions and being stuck always reach chat");
-        helper.assertFalse(RecruitChatter.Topic.IDLE.important(), "Idle chatter doesn't");
+        List<Component> shown = new ArrayList<>();
+        recruit.cycleOrder(listeningPlayer(helper, heard, shown));
+        helper.assertTrue(shown.size() == 1 && heard.isEmpty(), "The answer to an order shows above the hotbar, not in chat");
+        helper.assertTrue(RecruitChatter.Topic.LOW_HEALTH.goesToChat() && RecruitChatter.Topic.NO_FOOD.goesToChat()
+                && RecruitChatter.Topic.STUCK.goesToChat(), "Low health, no food and being stuck always reach chat");
+        helper.assertFalse(RecruitChatter.Topic.IDLE.goesToChat(), "Idle chatter doesn't");
         helper.succeed();
     }
 
@@ -1320,9 +1379,41 @@ public class RecruitGameTests {
             least = Math.min(least, bread);
         }
         helper.assertTrue(total == 48, "No bread lost or made, got " + total);
-        helper.assertTrue(most - least <= SupplyShare.FOOD_MARGIN, "Everyone ends within a couple of meals, got "
+        helper.assertTrue(most - least < Config.FOOD_SHARE_MARGIN.get(), "Everyone ends within the margin, got "
                 + least + " to " + most);
         helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void foodIsNotSharedAfterEveryMeal(GameTestHelper helper) {
+        floor(helper);
+        int margin = Config.FOOD_SHARE_MARGIN.get();
+        List<RecruitEntity> pair = breadCarriers(helper, helper.makeMockPlayer(), 20, 20 - margin + 1);
+        RecruitEntity giver = pair.get(0);
+        RecruitEntity taker = pair.get(1);
+        giver.getSupplies().checkNow();
+        helper.assertTrue(SupplyShare.meals(giver) == 20, "A small difference isn't worth a trade");
+
+        setBread(taker, 20 - margin);
+        giver.getSupplies().checkNow();
+        helper.assertTrue(SupplyShare.meals(giver) == 20 - margin / 2 && SupplyShare.meals(taker) == 20 - margin + margin / 2,
+                "A big one is, got " + SupplyShare.meals(giver) + " and " + SupplyShare.meals(taker));
+
+        // They've just shared, so even a big difference waits now.
+        setBread(giver, 40);
+        setBread(taker, 5);
+        giver.getSupplies().checkNow();
+        helper.assertTrue(SupplyShare.meals(giver) == 40, "Not again so soon");
+        // Unless someone has nothing at all.
+        setBread(taker, 0);
+        giver.getSupplies().checkNow();
+        helper.assertTrue(SupplyShare.meals(taker) == 20, "No one goes hungry, got " + SupplyShare.meals(taker));
+        helper.succeed();
+    }
+
+    private static void setBread(RecruitEntity soldier, int count) {
+        soldier.getBackpack().clearContent();
+        if (count > 0) soldier.getBackpack().setItem(0, new ItemStack(Items.BREAD, count));
     }
 
     @GameTest(template = TEMPLATE)
@@ -1506,9 +1597,27 @@ public class RecruitGameTests {
         zombie.hurt(helper.getLevel().damageSources().mobAttack(soldier), 100.0F);
         helper.assertTrue(zombie.isDeadOrDying(), "The zombie goes down");
         BattleTracker.finishAll(helper.getLevel().getServer());
-        helper.assertTrue(AwayReport.hasReport(owner.getUUID()), "The fight is saved for the commander's return");
-        AwayReport.clear(owner.getUUID());
+        helper.assertTrue(AwayReport.hasReport(helper.getLevel().getServer(), owner.getUUID()), "The fight is saved for the commander's return");
+
+        // It's still there after the world is closed and opened again.
+        CompoundTag saved = ArmyData.get(helper.getLevel().getServer()).save(new CompoundTag());
+        CompoundTag report = report(saved, owner);
+        helper.assertTrue(report != null && report.equals(report(ArmyData.load(saved).save(new CompoundTag()), owner)),
+                "Saved with the world, and read back the same");
+        helper.assertTrue( report.getInt("Kills") == 1 && report.getCompound("Kinds").getInt("minecraft:zombie") == 1
+                && report.getList("Scores", Tag.TAG_COMPOUND).getCompound(0).getUUID("Recruit").equals(soldier.getUUID()),
+                "With who did what: " + report);
+        AwayReport.clear(helper.getLevel().getServer(), owner.getUUID());
+        helper.assertFalse(AwayReport.hasReport(helper.getLevel().getServer(), owner.getUUID()), "Told once");
         helper.succeed();
+    }
+
+    /** One commander's waiting report in the saved army data, or null. */
+    private static CompoundTag report(CompoundTag saved, Player owner) {
+        for (Tag entry : saved.getList("AwayReports", Tag.TAG_COMPOUND)) {
+            if (((CompoundTag) entry).getUUID("Player").equals(owner.getUUID())) return (CompoundTag) entry;
+        }
+        return null;
     }
 
     @GameTest(template = TEMPLATE)

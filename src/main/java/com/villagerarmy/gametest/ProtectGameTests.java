@@ -51,6 +51,7 @@ public class ProtectGameTests {
     }
 
     private static void floor(GameTestHelper helper) {
+        TestGround.await(helper, SIZE);
         for (int x = 0; x < SIZE; x++) {
             for (int z = 0; z < SIZE; z++) helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
         }
@@ -101,13 +102,9 @@ public class ProtectGameTests {
         still(helper, EntityType.PIG, new BlockPos(7, 1, 5));
         still(helper, EntityType.ENDERMAN, new BlockPos(8, 1, 8));
         Mob creeper = still(helper, EntityType.CREEPER, new BlockPos(9, 1, 5));
-        helper.assertTrue(guard.getGuard().threat() == null, "Nothing here is a threat to a swordsman's cow");
-        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
-        helper.assertTrue(guard.getGuard().threat() == creeper, "An archer deals with the creeper");
-        guard.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
-        creeper.setTarget(cow);
-        helper.assertTrue(guard.getGuard().threat() == creeper, "So does anyone once it's after the cow");
+        helper.assertTrue(guard.getGuard().threat() == creeper, "Only the creeper is a threat to the cow");
         creeper.discard();
+        helper.assertTrue(guard.getGuard().threat() == null, "Nothing left that's a threat");
         for (int z = 0; z < SIZE; z++) {
             for (int y = 1; y < 5; y++) helper.setBlock(new BlockPos(9, y, z), Blocks.STONE);
         }

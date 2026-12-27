@@ -46,6 +46,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
@@ -73,7 +74,8 @@ public class SupplyGameTests {
     // ---------------------------------------------------------------- setting up
 
     /** Lays a floor, and forgets depots an earlier run left in this spot of the saved test world. */
-    private static void floor(GameTestHelper helper) {
+    static void floor(GameTestHelper helper) {
+        TestGround.await(helper, 5);
         DepotData data = DepotData.get(helper.getLevel());
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(4, 4, 4))) {
             Depot old = data.at(helper.getLevel(), helper.absolutePos(pos));
@@ -83,7 +85,7 @@ public class SupplyGameTests {
     }
 
     /** Hired, holding its post, with nothing but a weapon. */
-    private static RecruitEntity soldier(GameTestHelper helper, Player owner, BlockPos pos, Item weapon, Rank rank) {
+    static RecruitEntity soldier(GameTestHelper helper, Player owner, BlockPos pos, Item weapon, Rank rank) {
         RecruitEntity recruit = helper.spawn(ModEntities.RECRUIT.get(), pos);
         recruit.hire(owner);
         recruit.getBackpack().clearContent();
@@ -108,7 +110,7 @@ public class SupplyGameTests {
         return container;
     }
 
-    private static Container upkeep(GameTestHelper helper, Player owner, BlockPos pos, boolean main, ItemStack... items) {
+    static Container upkeep(GameTestHelper helper, Player owner, BlockPos pos, boolean main, ItemStack... items) {
         return depot(helper, owner, pos, Blocks.CHEST, DepotType.UPKEEP, main, items);
     }
 
@@ -125,7 +127,7 @@ public class SupplyGameTests {
         return stock(helper, pos).count(DepotService::isFood);
     }
 
-    private static ItemStack stack(Item item, int count) {
+    static ItemStack stack(Item item, int count) {
         return new ItemStack(item, count);
     }
 
@@ -743,10 +745,12 @@ public class SupplyGameTests {
         Container stores = upkeep(helper, owner, new BlockPos(3, 1, 3), false);
         RecruitEntity soldier = soldier(helper, owner, new BlockPos(1, 1, 1), Items.IRON_SWORD, Rank.PRIVATE_E1);
         soldier.getBackpack().setItem(0, stack(Items.COOKED_BEEF, 50));
-        soldier.getBackpack().setItem(1, stack(Items.CARROT, 40));
+        soldier.getBackpack().setItem(1, stack(Items.BREAD, 40));
+        soldier.getBackpack().setItem(2, stack(Items.CARROT, 20));
         helper.succeedWhen(() -> {
             helper.assertTrue(SupplyShare.meals(soldier) == 64 && carried(soldier, Items.COOKED_BEEF) == 50, "It keeps 64, the filling food first");
-            helper.assertTrue(stores.countItem(Items.CARROT) == 26, "And puts the rest away");
+            helper.assertTrue(stores.countItem(Items.BREAD) == 26, "And puts the rest away");
+            helper.assertTrue(stores.countItem(Items.CARROT) == 20, "With all of the third kind");
         });
     }
 
@@ -778,6 +782,26 @@ public class SupplyGameTests {
             helper.assertFalse(soldier.wantsToPickUp(stack(Items.BREAD, 1)), "It wants no more");
             helper.assertTrue(soldier.wantsToPickUp(stack(Items.ARROW, 1)), "Arrows are another matter");
         });
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void soldiersPickThingsUpWithoutMobGriefing(GameTestHelper helper) {
+        floor(helper);
+        RecruitEntity soldier = soldier(helper, helper.makeMockPlayer(), new BlockPos(2, 1, 2), Items.IRON_SWORD, Rank.PRIVATE_E1);
+        soldier.setNoAi(true);
+        ItemEntity bread = helper.spawnItem(Items.BREAD, 2.5F, 1.2F, 2.5F);
+        ItemEntity dirt = helper.spawnItem(Items.DIRT, 2.5F, 1.2F, 2.5F);
+        GameRules.BooleanValue griefing = helper.getLevel().getGameRules().getRule(GameRules.RULE_MOBGRIEFING);
+        boolean before = griefing.get();
+        griefing.set(false, helper.getLevel().getServer());
+        try {
+            soldier.aiStep();
+        } finally {
+            griefing.set(before, helper.getLevel().getServer());
+        }
+        helper.assertTrue(!bread.isAlive() && SupplyShare.meals(soldier) == 1, "It should pick the bread up all the same");
+        helper.assertTrue(dirt.isAlive(), "But still only what it can use");
+        helper.succeed();
     }
 
     @GameTest(template = TEMPLATE)
@@ -828,12 +852,15 @@ public class SupplyGameTests {
             keys.add(type.translationKey(false));
             keys.add(type.translationKey(true));
         }
+        keys.add("depot.villagerarmy.reserved_upkeep");
+        keys.add("depot.villagerarmy.details");
         for (MovementMode mode : MovementMode.values()) keys.add(mode.translationKey());
         for (OrderType order : OrderType.values()) {
             keys.add(order.translationKey());
             keys.add(order.descriptionKey());
         }
-        for (String result : List.of("marked", "already", "not_marked", "cleared", "main", "not_main", "taken", "is_armory", "too_few")) {
+        for (String result : List.of("marked", "already", "not_marked", "cleared", "main", "not_main", "taken", "is_armory", "too_few",
+                "assigned", "opened", "pick_who", "main_for_all", "armory_for_all")) {
             keys.add("order.villagerarmy.result.depot." + result);
         }
         for (String part : List.of("title", "none", "entry", "upkeep", "armory", "away")) keys.add("command.villagerarmy.supplies." + part);

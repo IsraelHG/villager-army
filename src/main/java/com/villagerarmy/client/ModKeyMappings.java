@@ -14,6 +14,10 @@ public final class ModKeyMappings {
     public static final KeyMapping COMMAND_WHEEL = new KeyMapping("key.villagerarmy.command_wheel",
             KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, CATEGORY);
 
+    /** Opens the army list, and closes it again. */
+    public static final KeyMapping ARMY_LIST = new KeyMapping("key.villagerarmy.army_list",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_SEMICOLON, CATEGORY);
+
     private ModKeyMappings() {}
 
     /**

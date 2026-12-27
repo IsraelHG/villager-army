@@ -1,8 +1,7 @@
 package com.villagerarmy.network;
 
-import com.villagerarmy.supply.Depot;
 import com.villagerarmy.supply.DepotType;
-import net.minecraft.Util;
+import com.villagerarmy.supply.DepotView;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -12,7 +11,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /** Server to client: all of the player's upkeep chests and armories in this dimension, for their labels. */
-public record DepotsPacket(List<Depot> depots) {
+public record DepotsPacket(List<DepotView> depots) {
 
     /** Writes the packet. */
     public static void encode(DepotsPacket packet, FriendlyByteBuf buf) {
@@ -20,13 +19,17 @@ public record DepotsPacket(List<Depot> depots) {
             b.writeBlockPos(depot.pos());
             b.writeEnum(depot.type());
             b.writeBoolean(depot.main());
+            b.writeBoolean(depot.reserved());
+            b.writeVarInt(depot.soldiers());
+            b.writeVarInt(depot.food());
+            b.writeVarInt(depot.arrows());
         });
     }
 
-    /** Reads a packet written by {@link #encode}. They're all the player's own, so no owner is sent. */
+    /** Reads a packet written by {@link #encode}. */
     public static DepotsPacket decode(FriendlyByteBuf buf) {
-        return new DepotsPacket(buf.readList(b ->
-                new Depot(b.readBlockPos(), Util.NIL_UUID, b.readEnum(DepotType.class), b.readBoolean())));
+        return new DepotsPacket(buf.readList(b -> new DepotView(b.readBlockPos(), b.readEnum(DepotType.class), b.readBoolean(),
+                b.readBoolean(), b.readVarInt(), b.readVarInt(), b.readVarInt())));
     }
 
     /** Client side: updates the labels. */

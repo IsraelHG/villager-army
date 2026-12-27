@@ -38,7 +38,7 @@ Everything is in `config/villagerarmy-common.toml`. The file explains each optio
 | `ownerTitle` | Commander | What soldiers call you |
 | `alwaysShowNames` | true | Name and insignia over every soldier you can see. When off, the name only shows while you look at it |
 | `speechBubbles` | true | Speech bubbles above their heads |
-| `speechInChat` | true | NCOs also speak in chat. Alerts always do |
+| `smallTalkInChat` | false | Everything NCOs and officers say near you also goes to chat. Alerts always do |
 | `battleReports` | true | A short report after each battle |
 | `chatterSeconds` | 120 | Seconds between idle remarks. 0 turns them off |
 
@@ -48,6 +48,7 @@ Everything is in `config/villagerarmy-common.toml`. The file explains each optio
 |---|---|---|
 | `creditKillsToOwner` | true | Soldiers' kills count as yours, so they drop XP and player-only loot |
 | `friendlyFire` | false | Lets soldiers' arrows hurt you |
+| `shieldBlockChance` | 35 | Chance (in percent) that a soldier with a shield blocks a melee hit from the front |
 
 ### commands
 
@@ -78,6 +79,7 @@ Everything is in `config/villagerarmy-common.toml`. The file explains each optio
 |---|---|---|
 | `orderRelay` | true | Leaders pass your orders to soldiers out of your range |
 | `rankAbilities` | true | Ranks give bonuses to the soldiers under them |
+| `leaderBonds` | true | Soldiers fight better near a leader they have served under for a while |
 
 ### supply
 
@@ -88,6 +90,8 @@ Everything is in `config/villagerarmy-common.toml`. The file explains each optio
 | `upkeepArrows` | 128 | Arrows it keeps in each upkeep chest |
 | `armoryStock` | 2 | Pieces of each kind of gear it keeps in each armory |
 | `supplyDutyRange` | 128 | How far from its post it works |
+| `foodShareMargin` | 8 | How many more meals than a comrade a soldier carries before it shares them. It only does if it can hand over at least half of this |
+| `foodShareWait` | 120 | Seconds before two soldiers who shared food do so again |
 
 ### leveling
 

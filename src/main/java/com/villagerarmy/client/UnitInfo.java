@@ -37,6 +37,11 @@ public record UnitInfo(ChainOfCommand.Role role, ChainOfCommand.Echelon echelon,
         return role == ChainOfCommand.Role.LEADER && size > 1;
     }
 
+    /** Whether the soldier leads a unit the commander picked. */
+    public boolean isHandPicked() {
+        return role == ChainOfCommand.Role.LEADER && leaderRank.equals(ChainOfCommand.HAND_PICKED);
+    }
+
     /** "Leads a squad of 9", "In SGT Harold's squad (9)" or "Staff of 2LT Ada's platoon (25)". */
     public Component describe() {
         Component echelonName = Component.translatable(echelon.translationKey());

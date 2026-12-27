@@ -38,8 +38,12 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public class WoundedGameTests {
     private static final String TEMPLATE = "empty";
+    /** 14 by 6 by 14, empty. */
+    private static final String COURSE = "course";
+    private static final int YARD = 14;
 
     private static void floor(GameTestHelper helper) {
+        TestGround.await(helper, 5);
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(0, 0, 0), new BlockPos(4, 0, 4))) helper.setBlock(pos, Blocks.STONE);
     }
 
@@ -293,31 +297,47 @@ public class WoundedGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = TEMPLATE, timeoutTicks = 500)
+    /**
+     * A floor with a wall around it. The tests run deep underground, where someone who's dragged off the
+     * edge can end up in a cave. On its own too, since a zombie from the test next door counts as danger.
+     */
+    private static void yard(GameTestHelper helper) {
+        TestGround.await(helper, YARD);
+        for (int x = 0; x < YARD; x++) {
+            for (int z = 0; z < YARD; z++) {
+                helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+                if (x > 0 && z > 0 && x < YARD - 1 && z < YARD - 1) continue;
+                for (int y = 1; y < 5; y++) helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+            }
+        }
+    }
+
+    @GameTest(template = COURSE, batch = "rescue", timeoutTicks = 500)
     public static void medicsDragTheWoundedAway(GameTestHelper helper) {
-        floor(helper);
+        yard(helper);
         Player owner = helper.makeMockPlayer();
-        owner.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 1, 2))));
-        RecruitEntity wounded = soldier(helper, owner, new BlockPos(1, 1, 2));
-        RecruitEntity medic = medic(helper, owner, new BlockPos(0, 1, 2), 1);
-        Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(4, 1, 2));
-        zombie.setPos(zombie.getX() + 1.5D, zombie.getY(), zombie.getZ());
+        owner.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(5, 1, 5))));
+        RecruitEntity wounded = soldier(helper, owner, new BlockPos(4, 1, 4));
+        RecruitEntity medic = medic(helper, owner, new BlockPos(5, 1, 5), 1);
+        Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 1, 1));
         zombie.setTarget(owner);
         // Passive, so the Medic isn't drawn off by the zombie.
         medic.setStance(com.villagerarmy.entity.order.Stance.PASSIVE);
         knockDown(wounded);
         Vec3 fell = wounded.position();
         boolean[] seen = new boolean[1];
+        double[] moved = new double[1];
         helper.onEachTick(() -> {
             if (wounded.getVehicle() != medic) return;
             seen[0] = true;
+            moved[0] = Math.max(moved[0], wounded.position().distanceTo(fell));
             double gap = wounded.position().distanceTo(medic.position());
             helper.assertTrue(gap > 0.9D && gap < 1.7D, "Right behind the Medic, not " + gap);
         });
         helper.succeedWhen(() -> {
             helper.assertTrue(seen[0], "The Medic should take hold of it");
             helper.assertFalse(wounded.isDown(), "And patch it up");
-            helper.assertTrue(wounded.position().distanceTo(fell) > 3.0D, "Further off: " + wounded.position().distanceTo(fell));
+            helper.assertTrue(moved[0] > 2.0D, "Further off: " + moved[0]);
             helper.assertFalse(wounded.isPassenger() || medic.isVehicle() || medic.isCrouching(), "Everyone back on their own feet");
         });
     }

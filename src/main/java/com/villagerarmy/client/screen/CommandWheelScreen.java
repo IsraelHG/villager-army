@@ -94,6 +94,7 @@ public class CommandWheelScreen extends Screen {
     private static int leaderId = -1;
     private static final ItemStack MELEE_ICON = new ItemStack(Items.IRON_AXE);
     private static final ItemStack RANGED_ICON = new ItemStack(Items.ARROW);
+    private static final ItemStack ARMY_LIST_ICON = new ItemStack(Items.WRITABLE_BOOK);
     private static final ItemStack MEDICS_ICON = new ItemStack(ModItems.BANDAGE.get());
 
     private final long openedAt = Util.getMillis();
@@ -214,6 +215,10 @@ public class CommandWheelScreen extends Screen {
         // Use where the pointer is right now, not where it was when the last frame was drawn.
         double[] mouse = liveMouse();
         refreshHover(mouse[0], mouse[1]);
+        if (pointerMoved && overArmyList(mouse[0], mouse[1])) {
+            openArmyList();
+            return;
+        }
         if (hoveredOrder() != null) {
             confirm();
         } else {
@@ -274,6 +279,10 @@ public class CommandWheelScreen extends Screen {
         }
         if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(mouseX, mouseY, button);
 
+        if (overArmyList(mouseX, mouseY)) {
+            openArmyList();
+            return true;
+        }
         int tab = tabAt(mouseX, mouseY);
         if (tab >= 0) {
             if (tab != page) playClick();
@@ -377,6 +386,35 @@ public class CommandWheelScreen extends Screen {
         return buttons;
     }
 
+    private Component armyListLabel() {
+        return Component.translatable("screen.villagerarmy.army");
+    }
+
+    /** The button in the top right corner that opens the army list. */
+    private boolean overArmyList(double mouseX, double mouseY) {
+        int w = font.width(armyListLabel()) + 28;
+        return mouseX >= width - w - 6 && mouseX < width - 6 && mouseY >= 6 && mouseY < 6 + TAB_H;
+    }
+
+    private void openArmyList() {
+        playClick();
+        finished = true;
+        minecraft.setScreen(new ArmyListScreen());
+    }
+
+    private void drawArmyList(GuiGraphics g, int mouseX, int mouseY) {
+        int w = font.width(armyListLabel()) + 28;
+        int x = width - w - 6;
+        boolean over = overArmyList(mouseX, mouseY);
+        g.fill(x, 6, x + w, 6 + TAB_H, over ? 0xE0C8A040 : 0xB0202020);
+        g.renderItem(ARMY_LIST_ICON, x + 3, 8);
+        g.drawString(font, armyListLabel(), x + 22, 12, over ? 0xFF202020 : WHITE, false);
+        if (over && !ModKeyMappings.ARMY_LIST.isUnbound()) {
+            g.renderTooltip(font, Component.translatable("screen.villagerarmy.wheel.army_list",
+                    ModKeyMappings.ARMY_LIST.getTranslatedKeyMessage()), mouseX, 6 + TAB_H + 18);
+        }
+    }
+
     private int tabAt(double mouseX, double mouseY) {
         int top = tabsTop();
         if (mouseY < top || mouseY >= top + TAB_H) return -1;
@@ -399,7 +437,7 @@ public class CommandWheelScreen extends Screen {
      * the ring still counts (a flick of the mouse is enough); clicks have to land on the ring.
      */
     private int sliceAt(double mouseX, double mouseY, boolean click) {
-        if (tabAt(mouseX, mouseY) >= 0 || unitAt(mouseX, mouseY) != -1) return -1;
+        if (overArmyList(mouseX, mouseY) || tabAt(mouseX, mouseY) >= 0 || unitAt(mouseX, mouseY) != -1) return -1;
         double dx = mouseX - cx();
         double dy = mouseY - cy();
         double distSqr = dx * dx + dy * dy;
@@ -504,6 +542,7 @@ public class CommandWheelScreen extends Screen {
         }
 
         drawTabs(g, mouseX, mouseY);
+        drawArmyList(g, mouseX, mouseY);
         g.drawCenteredString(font, Component.translatable(category().translationKey()), cx, cy - outerRadius - 11, GOLD);
 
         // Who is listening, in the middle. A group deleted since falls back to everyone.

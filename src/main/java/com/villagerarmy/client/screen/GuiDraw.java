@@ -73,8 +73,11 @@ public final class GuiDraw {
         sunken(g, x, y, w, h);
         int cx = x + w / 2;
         int feet = y + h - 6;
+        // Health bars and the like that other mods hang over a creature stay inside the box.
+        g.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
         RecruitRenderer.withoutName(() -> InventoryScreen.renderEntityInInventoryFollowsMouse(g, cx, feet, scale,
                 (float) (cx - mouseX), (float) (feet - scale * 1.5F - mouseY), entity));
+        g.disableScissor();
     }
 
     /** A thin engraved line across a panel. */

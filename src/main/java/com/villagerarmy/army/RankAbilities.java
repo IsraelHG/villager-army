@@ -9,6 +9,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,10 @@ import java.util.UUID;
  *       senior General.</li>
  * </ul>
  * All of it can be turned off with the {@code rankAbilities} option.
+ *
+ * <p>Apart from rank, a soldier fights better beside a leader it has served under for a while: see
+ * {@link #bond}, which has its own option, {@code leaderBonds}. {@link SoldierBuffs} lists all of this
+ * for the player, so anything new here belongs there too.
  */
 public final class RankAbilities {
     static final double TEAM_RANGE = 8.0D;
@@ -44,6 +49,8 @@ public final class RankAbilities {
     static final double RALLY_RANGE = 12.0D;
     static final double AURA_RANGE = 16.0D;
     static final double COMMAND_RANGE = 32.0D;
+    static final double BOND_RANGE = 32.0D;
+    static final float BOND_STEP = 0.01F;
     static final float CORPORAL_BONUS = 0.05F;
     static final float COLONEL_BONUS = 0.05F;
     static final float GENERAL_STEP = 0.03F;
@@ -65,10 +72,27 @@ public final class RankAbilities {
         return Config.RANK_ABILITIES.get();
     }
 
-    /** How much harder the soldier hits thanks to its leaders: 1 is no change. */
+    /** Whether soldiers get better the longer they serve under one leader. */
+    public static boolean bondsEnabled() {
+        return Config.LEADER_BONDS.get();
+    }
+
+    /**
+     * What the soldier's bond with the leader it answers to is worth right now: that much more damage,
+     * and that much less taken. 0 while the leader is too far away.
+     */
+    public static float bond(RecruitEntity soldier) {
+        if (!soldier.isHired() || !bondsEnabled()) return 0.0F;
+        RecruitEntity leader = ChainOfCommand.leaderOf(soldier);
+        if (leader == null || !near(soldier, leader, BOND_RANGE)) return 0.0F;
+        return BOND_STEP * soldier.getLeaderBonds().steps(leader.getUUID());
+    }
+
+    /** How much harder the soldier hits and shoots thanks to its leaders: 1 is no change. */
     public static float damageDealt(RecruitEntity soldier) {
-        if (!soldier.isHired() || !enabled()) return 1.0F;
-        float bonus = GENERAL_STEP * ChainOfCommand.generalGrade(soldier.getOwnerUUID());
+        float bonus = bond(soldier);
+        if (!soldier.isHired() || !enabled()) return 1.0F + bonus;
+        bonus += GENERAL_STEP * ChainOfCommand.generalGrade(soldier.getOwnerUUID());
         List<RecruitEntity> chain = ChainOfCommand.chainAbove(soldier);
         if (!chain.isEmpty() && chain.get(0).getRank() == Rank.CORPORAL && near(soldier, chain.get(0), TEAM_RANGE)) {
             bonus += CORPORAL_BONUS;
@@ -82,26 +106,49 @@ public final class RankAbilities {
         return 1.0F + bonus;
     }
 
-    /** How much of a hit the soldier takes, after Generals and Sergeants Major: 1 is all of it. */
+    /** How much of a hit the soldier takes, after its leaders, Generals and Sergeants Major: 1 is all of it. */
     public static float damageTaken(RecruitEntity soldier) {
-        if (!soldier.isHired() || !enabled()) return 1.0F;
-        float guard = GENERAL_STEP * ChainOfCommand.generalGrade(soldier.getOwnerUUID());
-        UUID owner = soldier.getOwnerUUID();
-        boolean sergeantMajor = !soldier.level().getEntitiesOfClass(RecruitEntity.class,
-                soldier.getBoundingBox().inflate(AURA_RANGE), r -> r.isFit() && owner.equals(r.getOwnerUUID())
-                        && (r.getRank() == Rank.SERGEANT_MAJOR || r.getRank() == Rank.COMMAND_SERGEANT_MAJOR)).isEmpty();
-        if (sergeantMajor) guard += SERGEANT_MAJOR_GUARD;
+        float guard = bond(soldier);
+        if (!soldier.isHired() || !enabled()) return 1.0F - guard;
+        guard += GENERAL_STEP * ChainOfCommand.generalGrade(soldier.getOwnerUUID());
+        if (sergeantMajorNear(soldier) != null) guard += SERGEANT_MAJOR_GUARD;
         return Math.max(0.5F, 1.0F - guard);
+    }
+
+    /** A Sergeant Major of the same army close enough to help, or null. */
+    @Nullable
+    static RecruitEntity sergeantMajorNear(RecruitEntity soldier) {
+        UUID owner = soldier.getOwnerUUID();
+        List<RecruitEntity> found = soldier.level().getEntitiesOfClass(RecruitEntity.class,
+                soldier.getBoundingBox().inflate(AURA_RANGE), r -> r.isFit() && owner.equals(r.getOwnerUUID())
+                        && isSergeantMajor(r.getRank()));
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    static boolean isSergeantMajor(Rank rank) {
+        return rank == Rank.SERGEANT_MAJOR || rank == Rank.COMMAND_SERGEANT_MAJOR;
+    }
+
+    /** Whether soldiers learn faster near a leader of this rank, and join in on what it attacks. */
+    static boolean teaches(Rank rank) {
+        return !rank.isOfficer() && rank.seniority() >= Rank.STAFF_SERGEANT.seniority();
+    }
+
+    /** Whether a leader of this rank rallies its soldiers. */
+    static boolean rallies(Rank rank) {
+        return !rank.isOfficer() && rank.seniority() >= Rank.SERGEANT.seniority();
+    }
+
+    /** Whether soldiers under this rank guard a wider area around their post. */
+    static boolean widensPosts(Rank rank) {
+        return rank.isOfficer() && rank.payGrade() >= Rank.CAPTAIN.payGrade();
     }
 
     /** How much faster the soldier learns near its Staff Sergeant: 1 is no change. */
     public static float xpFactor(RecruitEntity soldier) {
         if (!soldier.isHired() || !enabled()) return 1.0F;
         for (RecruitEntity leader : ChainOfCommand.chainAbove(soldier)) {
-            Rank rank = leader.getRank();
-            if (!rank.isOfficer() && rank.seniority() >= Rank.STAFF_SERGEANT.seniority() && near(soldier, leader, SQUAD_RANGE)) {
-                return STAFF_SERGEANT_XP;
-            }
+            if (teaches(leader.getRank()) && near(soldier, leader, SQUAD_RANGE)) return STAFF_SERGEANT_XP;
         }
         return 1.0F;
     }
@@ -111,10 +158,7 @@ public final class RankAbilities {
         double range = Math.min(Config.LEASH_DISTANCE.get(), Config.HOLD_RANGE.get());
         if (!soldier.isHired() || !enabled()) return range;
         for (RecruitEntity leader : ChainOfCommand.chainAbove(soldier)) {
-            if (leader.getRank().isOfficer() && leader.getRank().payGrade() >= Rank.CAPTAIN.payGrade()
-                    && near(soldier, leader, COMMAND_RANGE)) {
-                return range * CAPTAIN_HOLD;
-            }
+            if (widensPosts(leader.getRank()) && near(soldier, leader, COMMAND_RANGE)) return range * CAPTAIN_HOLD;
         }
         return range;
     }
@@ -165,12 +209,12 @@ public final class RankAbilities {
     public static void tickSecond(RecruitEntity leader) {
         if (!enabled() || !leader.isHired()) return;
         Rank rank = leader.getRank();
-        if (rank.isOfficer() || rank.seniority() < Rank.SERGEANT.seniority()) return;
+        if (!rallies(rank)) return;
         LivingEntity target = leader.getTarget();
         if (target == null || !ChainOfCommand.leadsUnit(leader)) return;
         List<RecruitEntity> unit = ChainOfCommand.subtree(leader);
         rally(leader, unit);
-        if (rank.seniority() >= Rank.STAFF_SERGEANT.seniority()) focus(leader, unit, target);
+        if (teaches(rank)) focus(leader, unit, target);
     }
 
     /** A soldier of the unit is badly hurt: everyone close by digs in. */
@@ -203,7 +247,7 @@ public final class RankAbilities {
         if (joined >= 2 && leader.getRandom().nextInt(3) == 0) leader.getChatter().event(RecruitChatter.Topic.FOCUS);
     }
 
-    private static boolean near(RecruitEntity a, RecruitEntity b, double range) {
+    static boolean near(RecruitEntity a, RecruitEntity b, double range) {
         return b.isFit() && a.level() == b.level() && a.distanceToSqr(b) <= range * range;
     }
 

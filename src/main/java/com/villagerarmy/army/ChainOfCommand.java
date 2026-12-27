@@ -6,6 +6,7 @@ import com.villagerarmy.entity.RecruitEntity;
 import com.villagerarmy.entity.skill.Skill;
 import com.villagerarmy.entity.skill.Training;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 
@@ -41,7 +42,9 @@ import java.util.function.Predicate;
  * to the next leader up, so everyone has someone to answer to in an army of any size.
  *
  * <p>Units are worked out again every two seconds from the soldiers that are loaded, each soldier
- * joining the nearest leader with room and staying with the one it had while it still can. Orders
+ * joining the nearest leader with room and staying with the one it had while it still can. Soldiers
+ * the commander picked for a leader (see {@link UnitPicks}) are placed first and never moved, and a
+ * leader with soldiers picked for it takes no others. Orders
  * pass down the chain (see {@link #relay}), and when a leader falls, the next in line takes over.
  */
 public final class ChainOfCommand {
@@ -71,6 +74,8 @@ public final class ChainOfCommand {
     /** What a soldier is in its unit. */
     public enum Role { MEMBER, LEADER, STAFF }
 
+    /** Marks a hand-picked unit in {@link #describe}. */
+    public static final String HAND_PICKED = "picked";
     /** Soldiers a squad leader takes on directly when there are no fire teams for them. */
     static final int SQUAD_MEMBERS = 4;
     /** How far a leader's word carries down the chain, by who it is. */
@@ -87,6 +92,10 @@ public final class ChainOfCommand {
         @Nullable Node parent;
         @Nullable Node staff;
         final List<Node> children = new ArrayList<>();
+        /** The commander picked this soldier's leader. */
+        boolean picked;
+        /** The commander picked this leader's soldiers, so no one else joins them. */
+        boolean handPicked;
         int units;
         int members;
         int size = 1;
@@ -103,12 +112,27 @@ public final class ChainOfCommand {
         public Role role() { return role; }
         /** The unit level the soldier leads, or would lead. */
         public Echelon echelon() { return echelon; }
+        /** Whether the commander picked the soldiers under this leader. */
+        public boolean isHandPicked() { return handPicked; }
         /** Who the soldier answers to, or null if it answers only to the commander. */
         @Nullable public Node parent() { return parent; }
         /** Who answers to the soldier directly. */
         public List<Node> children() { return children; }
         /** The soldier and everyone under it. */
         public int size() { return size; }
+
+        /** Whether soldiers may join this leader on their own. */
+        boolean open() {
+            return role == Role.LEADER && !handPicked;
+        }
+
+        /** Whether a leader above this one has a hand-picked unit, which shouldn't swell with strays. */
+        boolean inHandPickedUnit() {
+            for (Node up = parent; up != null; up = up.parent) {
+                if (up.handPicked) return true;
+            }
+            return false;
+        }
 
         boolean usable() {
             return soldier.isFit() && !soldier.isRemoved();
@@ -136,6 +160,18 @@ public final class ChainOfCommand {
         };
     }
 
+    /**
+     * Whether a soldier of one rank can be picked for a leader of another: the leader's rank has to
+     * lead the bigger unit, or be senior if they lead the same kind. That order also means units can
+     * never end up under themselves.
+     */
+    public static boolean canLead(Rank leader, Rank soldier) {
+        Echelon leads = echelonOf(leader);
+        Echelon other = echelonOf(soldier);
+        if (leads == Echelon.NONE) return false;
+        return leads != other ? leads.ordinal() > other.ordinal() : leader.outranks(soldier);
+    }
+
     // ---------------------------------------------------------------- building the units
 
     /** Works out one commander's units from its loaded, hired soldiers. */
@@ -155,12 +191,13 @@ public final class ChainOfCommand {
             if (rank == Rank.COMMAND_SERGEANT_MAJOR) csm = true;
         }
         List<Node> all = new ArrayList<>(nodes.values());
+        placePicks(owner, nodes);
 
         // Senior NCOs serve beside an officer of their own level; without one, they lead the unit.
         for (Echelon level : List.of(Echelon.PLATOON, Echelon.COMPANY, Echelon.BATTALION)) {
             for (Node nco : all) {
-                if (nco.echelon != level || nco.soldier.getRank().isOfficer()) continue;
-                Node officer = pick(nco, all, old, n -> n.echelon == level && n.role == Role.LEADER
+                if (nco.echelon != level || nco.soldier.getRank().isOfficer() || nco.picked || nco.handPicked) continue;
+                Node officer = pick(nco, all, old, n -> n.echelon == level && n.open()
                         && n.soldier.getRank().isOfficer() && n.staff == null);
                 if (officer != null) {
                     nco.role = Role.STAFF;
@@ -174,11 +211,11 @@ public final class ChainOfCommand {
         for (Echelon level : Echelon.values()) {
             if (level == Echelon.NONE || level == Echelon.ARMY) continue;
             for (Node leader : all) {
-                if (leader.role != Role.LEADER || leader.echelon != level) continue;
+                if (leader.role != Role.LEADER || leader.echelon != level || leader.picked) continue;
                 Echelon up = Echelon.byId(level.ordinal() + 1);
-                Node parent = pick(leader, all, old, n -> n.role == Role.LEADER && n.echelon == up && n.units < up.capacity);
+                Node parent = pick(leader, all, old, n -> n.open() && n.echelon == up && n.units < up.capacity);
                 if (parent == null) {
-                    parent = pick(leader, all, old, n -> n.role == Role.LEADER && n.echelon.ordinal() > up.ordinal());
+                    parent = pick(leader, all, old, n -> n.open() && n.echelon.ordinal() > up.ordinal());
                 }
                 if (parent != null) {
                     attach(leader, parent);
@@ -191,19 +228,19 @@ public final class ChainOfCommand {
         for (Node node : all) {
             if (node.echelon != Echelon.ARMY) continue;
             if (top == null) top = node;
-            else attach(node, top);
+            else if (!node.picked && !top.handPicked) attach(node, top);
         }
 
         // Everyone else joins a fire team, then a squad, then whoever is nearest.
         for (Node member : all) {
-            if (member.role != Role.MEMBER) continue;
-            Node parent = pick(member, all, old, n -> n.role == Role.LEADER && n.echelon == Echelon.TEAM
+            if (member.role != Role.MEMBER || member.picked) continue;
+            Node parent = pick(member, all, old, n -> n.open() && n.echelon == Echelon.TEAM
                     && n.members < Echelon.TEAM.capacity);
             if (parent == null) {
-                parent = pick(member, all, old, n -> n.role == Role.LEADER && n.echelon == Echelon.SQUAD
+                parent = pick(member, all, old, n -> n.open() && n.echelon == Echelon.SQUAD
                         && n.members < SQUAD_MEMBERS);
             }
-            if (parent == null) parent = pick(member, all, old, n -> n.role == Role.LEADER);
+            if (parent == null) parent = pick(member, all, old, n -> n.open() && !n.inHandPickedUnit());
             if (parent != null) {
                 attach(member, parent);
                 parent.members++;
@@ -212,11 +249,11 @@ public final class ChainOfCommand {
 
         // Warrant officers serve on the staff of the senior leader.
         for (Node warrant : all) {
-            if (!warrant.soldier.getRank().isWarrant()) continue;
-            int highest = all.stream().filter(n -> n.role == Role.LEADER && n.parent == null)
+            if (!warrant.soldier.getRank().isWarrant() || warrant.picked) continue;
+            int highest = all.stream().filter(n -> n.open() && n.parent == null)
                     .mapToInt(n -> n.echelon.ordinal()).max().orElse(-1);
             Node chief = highest < 0 ? null : pick(warrant, all, old,
-                    n -> n.role == Role.LEADER && n.parent == null && n.echelon.ordinal() == highest);
+                    n -> n.open() && n.parent == null && n.echelon.ordinal() == highest);
             if (chief != null) attach(warrant, chief);
             else warrant.role = Role.MEMBER;
         }
@@ -228,6 +265,43 @@ public final class ChainOfCommand {
         GENERAL_GRADE.put(owner, general);
         HAS_CSM.put(owner, csm);
         for (Node node : all) node.soldier.setUnitInfo(describe(node));
+    }
+
+    /**
+     * Puts the soldiers the commander picked under their leaders. A pick waits while either of them is
+     * away, and is dropped once the leader no longer ranks high enough. A senior NCO picked for an
+     * officer of its own level serves beside that officer, unless it has a hand-picked unit itself.
+     */
+    private static void placePicks(UUID owner, Map<UUID, Node> nodes) {
+        if (nodes.isEmpty()) return;
+        MinecraftServer server = nodes.values().iterator().next().soldier.getServer();
+        if (server == null) return;
+        ArmyData data = ArmyData.get(server);
+        Map<UUID, UUID> picks = new HashMap<>(data.picks(owner));
+        picks.entrySet().removeIf(pick -> {
+            Node leader = nodes.get(pick.getValue());
+            Node soldier = nodes.get(pick.getKey());
+            if (leader == null || soldier == null || canLead(leader.soldier.getRank(), soldier.soldier.getRank())) return false;
+            data.setPick(owner, pick.getKey(), null);
+            return true;
+        });
+        for (UUID id : picks.values()) {
+            Node leader = nodes.get(id);
+            if (leader != null) leader.handPicked = true;
+        }
+        for (Node soldier : nodes.values()) {
+            UUID id = picks.get(soldier.soldier.getUUID());
+            Node leader = id == null ? null : nodes.get(id);
+            if (leader == null || leader.soldier.level() != soldier.soldier.level()) continue;
+            soldier.picked = true;
+            attach(soldier, leader);
+            boolean beside = soldier.role == Role.LEADER && !soldier.handPicked && soldier.echelon == leader.echelon
+                    && leader.soldier.getRank().isOfficer() && !soldier.soldier.getRank().isOfficer();
+            if (beside && leader.staff == null) {
+                soldier.role = Role.STAFF;
+                leader.staff = soldier;
+            }
+        }
     }
 
     private static void attach(Node child, Node parent) {
@@ -266,12 +340,13 @@ public final class ChainOfCommand {
 
     /**
      * What the soldier's screen shows about its unit, packed as text:
-     * {@code role|echelon|size|leader rank|leader name}. A leader describes the unit it leads;
-     * anyone else describes the unit of the leader it answers to. Empty for a soldier on its own.
+     * {@code role|echelon|size|leader rank|leader name}. A leader describes the unit it leads, with
+     * {@link #HAND_PICKED} in place of a leader's rank if the commander picked its soldiers; anyone
+     * else describes the unit of the leader it answers to. Empty for a soldier on its own.
      */
     static String describe(Node node) {
         if (node.role == Role.LEADER && node.size > 1) {
-            return "L|" + node.echelon.ordinal() + "|" + node.size + "||";
+            return "L|" + node.echelon.ordinal() + "|" + node.size + "|" + (node.handPicked ? HAND_PICKED : "") + "|";
         }
         Node leader = node.parent;
         if (leader == null) return "";
@@ -450,6 +525,14 @@ public final class ChainOfCommand {
         }
     }
 
+    /** Counts time each soldier spends under the leader it answers to (see {@link com.villagerarmy.entity.LeaderBonds}). */
+    public static void creditBonds(Collection<RecruitEntity> soldiers, long ticks) {
+        for (RecruitEntity soldier : soldiers) {
+            RecruitEntity leader = leaderOf(soldier);
+            if (leader != null) soldier.getLeaderBonds().serve(leader.getUUID(), ticks);
+        }
+    }
+
     /** Who takes over a fallen leader's unit: its staff NCO, or its most senior soldier. */
     @Nullable
     static RecruitEntity successorOf(Node node) {
@@ -459,7 +542,7 @@ public final class ChainOfCommand {
     }
 
     /** Works out the commander's units now, from every loaded soldier. */
-    public static void refresh(net.minecraft.server.MinecraftServer server, UUID owner) {
+    public static void refresh(MinecraftServer server, UUID owner) {
         List<RecruitEntity> hired = new ArrayList<>();
         for (RecruitEntity soldier : PromotionBoard.soldiersOf(server, owner)) {
             if (soldier.isHired()) hired.add(soldier);

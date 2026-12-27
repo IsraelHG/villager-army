@@ -6,6 +6,174 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-27
+
+My guard tower needed its own food and arrows, and everyone else kept eating them.
+
+### Added
+- The Assign chest order, on the wheel's Logistics page: pick a group or a kind of soldier, look at a chest, and only
+  they use it. The Upkeep order opens it to everyone again.
+- Look at an upkeep chest to see how many soldiers use it and how much food and how many arrows are in it. The command
+  wheel shows it over all your chests, and `/recruits supplies` lists it too.
+
+### Changed
+- Soldiers use the upkeep chest closest to their post, not the one closest to where they happen to stand. Chests right
+  beside each other count as one.
+- When a chest is busy, they wait for a place instead of emptying the next one.
+- If their own chest is out of something they go to the main one. They only take from another post's chest with no food
+  or no arrows left at all.
+- What they don't need goes in their own chest, or the main one if it's full.
+
+### Fixed
+- A soldier who couldn't reach the nearest upkeep chest kept trying it and never went to another.
+
+## [1.11.1] - 2026-12-25
+
+### Changed
+- When a rank is full, soldiers are compared by everything they've done since they were hired. It used to be only what
+  they did lately, so a new recruit with one good battle could take a rank from a veteran. A soldier needs at least 10%
+  more merit than the one holding the rank, along with everything else the rank asks for.
+- When there's one free place and more than one soldier is ready for it, the one with the most merit gets it.
+- The message about a soldier losing its rank shows how much merit both have.
+
+## [1.11.0] - 2026-12-25
+
+My soldiers walked past chests full of food, and their packs were a mess of five different snacks. Now they eat by rank.
+
+### Food
+- Soldiers following you take food from the chests you pass while exploring, the same ones they check for weapons. Golden
+  apples and other rare food stay in the chest for you.
+- Everyone carries two kinds of food: bread, and one other kind. Soldiers with plenty give some to whoever is missing one.
+- The most filling food goes to the highest rank, the next best to the next rank, and so on down to the Privates.
+- Food nobody wants goes in an upkeep chest if there's one around, and on the ground if not. Nobody throws food away if it
+  would leave them with fewer than 8 meals.
+- Upkeep chests hand out half bread and half the best other food in them.
+- 88 new lines for finding food, passing it up and down the ranks, and throwing it out.
+- Which items count as bread is up to the `villagerarmy:bread` tag.
+
+### Changed
+- Soldiers only pick food up off the ground if they or a comrade would eat it, or if there's an upkeep chest to put it in.
+
+### Fixed
+- A soldier eating its only stack of food looked like it had none, so its comrades kept handing it more.
+
+## [1.10.1] - 2026-12-25
+
+With more Sergeants and officers around, their small talk buried everything I needed to read in chat.
+
+### Changed
+- Chat only gets what you need to know: soldiers who are badly hurt, stuck or out of something, empty supply chests,
+  a new skill to choose, someone taking command, promotions and reports. It's the same for every rank.
+- Everything else soldiers say stays in their speech bubbles, including the bragging after a report.
+- Answers to a right-click order show above your hotbar instead of in chat.
+- `smallTalkInChat` replaces `speechInChat` in the config and is off by default. Turn it on to read what your NCOs and
+  officers say in chat like before.
+- Soldiers don't split their food after every bite any more. They share when one has at least 8 more meals than a
+  comrade, then both wait 2 minutes before sharing food again. A soldier with no food left still gets some right away.
+  `foodShareMargin` and `foodShareWait` in the config change that.
+
+### Fixed
+- Soldiers backing away from a creeper could slide off a ledge, the quick ones most of all. They stop earlier now.
+
+## [1.10.0] - 2026-12-25
+
+Checking on my army meant opening every soldier's inventory one by one. Now there's one screen with everyone on it.
+
+### Army list
+- Press ; or click Army list on the command wheel to see your whole army at once, with live numbers.
+- Pick one or more ranks on the left to see only them, search by name, class, weapon, specialty or leader, and sort by
+  any column.
+- Six pages: overview, combat, gear, supplies, skills and grades, and career.
+- A ! marks soldiers who need something: hurt, hungry, out of arrows, gear about to break, ready for promotion or free
+  to learn a skill. One button shows only them.
+- Click a soldier to see its stats, gear, backpack, orders, unit and service record. Its training, buffs, unit and
+  promotion are one click away, without walking over.
+- Lost someone? The spyglass makes a soldier glow and says how far it is and which way.
+- Soldiers in parts of the world that aren't loaded are listed with where they were last seen.
+
+### Changed
+- Training, promoting and choosing a leader's soldiers no longer need you to stand next to the soldier when you do it
+  from the list. Trading gear and dismissing still do.
+
+### Fixed
+- What a soldier was saying, and health bars from other mods, no longer spill out of its picture on the screens.
+
+## [1.9.0] - 2026-12-25
+
+My Shieldmen carried their shields around more than they used them. They held them up between swings, but with a sword
+the next swing came before the shield could stop anything.
+
+### Combat
+- Soldiers with a shield watch for arrows, bolts and fireballs. When one is about to hit, they turn to it, raise the
+  shield and hold their swing. Once it's blocked or has missed, the shield comes down and they go back to their fight.
+- They block about a third of melee hits from the front, from any mob. `shieldBlockChance` in the config changes that.
+- They don't see what comes from behind, can't catch a melee hit right after their own swing, and always get a swing in
+  after a block, so a group of archers can't pin them in place.
+- Shields stay down the rest of the time, unless you order Shields up or a creeper is about to blow.
+- Swordsmen and Shieldmen attack creepers now instead of leaving them to the archers. They hit, step back out of its
+  range and wait for the next swing, so it rarely gets to blow up. If it lights up anyway they get clear, and if
+  there's a wall behind them they try to kill it first.
+- Soldiers protecting someone go after any creeper that comes close, whatever they fight with.
+- Defensive soldiers no longer let a creeper walk up to you. If it's after you, one of your soldiers or someone they
+  protect, they deal with it. Creepers that aren't after anyone are still left alone.
+- A soldier busy with something else notices a hissing creeper next to it, backs away with its shield up, then goes
+  back to its fight. Archers and riders do too, and Passive soldiers.
+
+### Fixed
+- An archer holding a shield could shoot too early, because raising the shield counted as drawing the bow. Archers keep
+  their shield down while they fight.
+- Soldiers backing away near a wall or a ledge could walk forward instead, right into whatever they were backing away
+  from. The game checks the wrong side, so they do their own checking now.
+- The report your soldiers give when you come back was lost if you closed the game first, and could turn up in another
+  world. It's saved with the world now, and a battle still going when you quit counts.
+- Logging off in the middle of a fight doesn't get you a report about the fight you were in.
+- Soldiers stopped picking up food, arrows and gear with the `mobGriefing` game rule off.
+
+## [1.8.0] - 2026-12-25
+
+Picking a squad by hand should pay off, so soldiers who stay with a leader now get better at fighting beside it. I also
+lost track of everything that makes a soldier stronger, so there's a screen for that.
+
+### Units
+- Soldiers build a bond with the leader they serve under: 1% more damage and 1% less damage taken for every 2 days
+  together, up to 5% of each after 10 days. It works within 32 blocks of that leader.
+- A soldier remembers its old leaders. If it goes back to one, the bond is as strong as when it left.
+- The list on a leader's screen shows how many days each soldier has served with it.
+- `leaderBonds` in the config turns bonds off.
+
+### Soldiers
+- New Buffs button on every soldier's screen, the star beside its grades. It lists what the soldier gets from its level,
+  rank, class, stats, skills, leaders, comrades nearby, the army and potion effects, with the total at the top.
+- Buffs that aren't working right now are grey and say why, like a Corporal who is too far away.
+
+### Fixed
+- Leaders' and Generals' damage bonuses only counted for melee. Arrows and bolts get them too now.
+
+## [1.7.0] - 2026-12-25
+
+Units used to sort themselves by rank and by who stood closest, so a Sergeant could end up with different soldiers
+after every fight. Now I can decide who serves under whom.
+
+### Units
+- Every leader, Corporal and up, has a helmet button on its screen. It opens a list of the soldiers it could lead,
+  with their rank, what they fight with and who they're with now. Click a soldier to put it in the unit or take it out.
+- Soldiers you pick stay with that leader. Distance, restarts and trips to other dimensions don't change it.
+- A leader you've picked soldiers for gets nobody else. Leaders you leave alone still fill up on their own.
+- Pick a leader and its own soldiers come along, so a Captain or a Sergeant Major can be given whole squads.
+- A Corporal can have 4 soldiers picked for it, a Sergeant or Staff Sergeant 10, and a Lieutenant or Sergeant First
+  Class 30. From a company up there's no limit.
+- If the leader falls or is dismissed, the next in line takes over the soldiers you picked.
+- "Keep current soldiers" picks everyone a leader has right now, and "Back to automatic" lets them all go.
+
+### Fixed
+- The training screen, the hire screen and the command wheel's button for a leader's unit left out the soldier's name.
+
+## [1.6.1] - 2026-12-25
+
+### Fixed
+- Soldiers' names and rank insignia didn't show with Mob Health Bar installed. It blanks out the names of all mobs to
+  draw its own bars. Soldiers now have the last word on their own name tag.
+
 ## [1.6.0] - 2026-12-25
 
 My soldiers were turning into pack mules. A few of them carried all the food and arrows while the chests

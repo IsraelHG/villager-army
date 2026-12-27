@@ -81,11 +81,6 @@ public final class WeaponShare {
         return count;
     }
 
-    private static boolean higherRank(RecruitEntity a, RecruitEntity b) {
-        if (a.getRank() != b.getRank()) return a.getRank().seniority() > b.getRank().seniority();
-        return a.getExperienceLevel() > b.getExperienceLevel();
-    }
-
     // ---------------------------------------------------------------- 1. draw the best one
 
     /** Swaps the weapon in hand for a better one of the same kind from the pack. */
@@ -123,7 +118,7 @@ public final class WeaponShare {
             for (RecruitEntity other : comrades) {
                 if (other.getWeaponCare().kind() != kind || !canTakeWeapons(other)) continue;
                 if (!better(weapon, other.getMainHandItem(), kind)) continue;
-                if (upgrade == null || higherRank(other, upgrade)) upgrade = other;
+                if (upgrade == null || other.outranks(upgrade)) upgrade = other;
             }
             if (upgrade != null) {
                 pack.setItem(i, ItemStack.EMPTY);
@@ -172,9 +167,9 @@ public final class WeaponShare {
 
         RecruitEntity senior = null;
         for (RecruitEntity other : comrades) {
-            if (other.getWeaponCare().kind() != kind || !canTakeWeapons(other) || !higherRank(other, soldier)) continue;
+            if (other.getWeaponCare().kind() != kind || !canTakeWeapons(other) || !other.outranks(soldier)) continue;
             if (!better(best, other.getMainHandItem(), kind)) continue;
-            if (senior == null || higherRank(other, senior)) senior = other;
+            if (senior == null || other.outranks(senior)) senior = other;
         }
         if (senior == null) return false;
 

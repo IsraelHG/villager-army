@@ -17,6 +17,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -82,6 +83,8 @@ public final class BattleTracker {
         /** How often a soldier went down, and how often one was patched up. */
         int wounded;
         int saved;
+        /** Whether the commander was around for any of it. */
+        boolean witnessed;
 
         Battle(long now) {
             this.start = now;
@@ -106,6 +109,10 @@ public final class BattleTracker {
         long now = level.getServer().overworld().getGameTime();
         Battle battle = BATTLES.computeIfAbsent(owner, o -> new Battle(now));
         battle.lastAction = now;
+        if (!battle.witnessed) {
+            Player commander = recruit.getOwner();
+            battle.witnessed = commander != null && commander.distanceToSqr(recruit) <= AwayReport.AWAY * AwayReport.AWAY;
+        }
         Fighter fighter = battle.fighters.computeIfAbsent(recruit.getUUID(), Fighter::new);
         fighter.name = recruit.getDisplayName().getString();
         return fighter;
@@ -206,7 +213,13 @@ public final class BattleTracker {
         }
     }
 
-    /** Ends every battle straight away (used by tests). */
+    /** Battles don't carry on into the next world, but what the soldiers earned in them is still theirs. */
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        finishAll(event.getServer());
+    }
+
+    /** Ends every battle straight away. */
     public static void finishAll(MinecraftServer server) {
         Map<UUID, Battle> ended = new HashMap<>(BATTLES);
         BATTLES.clear();

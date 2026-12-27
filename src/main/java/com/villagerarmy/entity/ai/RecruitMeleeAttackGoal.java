@@ -5,6 +5,7 @@ import com.villagerarmy.entity.order.Stance;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.phys.AABB;
@@ -19,10 +20,11 @@ import java.util.EnumSet;
  *       anything a player could: within three blocks of its eyes, so also a spider on a ledge above
  *       or a mob down a step.</li>
  *   <li>Swings only when the weapon is fully charged, so each weapon keeps its trade-off between damage and speed.</li>
- *   <li>While the weapon charges back up it circles the enemy, steps back out of reach now and then,
- *       and holds its shield up if it has one.</li>
+ *   <li>While the weapon charges back up it circles the enemy and steps back out of reach now and then.</li>
+ *   <li>With a shield it holds its swing while it blocks (see {@link com.villagerarmy.entity.ShieldGuard}).</li>
  *   <li>Now and then it jumps before a swing and hits on the way down for a critical hit.</li>
- *   <li>Backs off from a creeper that is about to blow, shield raised.</li>
+ *   <li>Hits a creeper and steps back out of its range before the next swing, and gets clear with its
+ *       shield raised if it's about to blow.</li>
  * </ul>
  * It won't chase beyond the recruit's leash. A recruit holding a position goes after threats within
  * range of its post and walks back once the fight is over.
@@ -39,9 +41,14 @@ public class RecruitMeleeAttackGoal extends Goal {
     private static final double CIRCLE_SPEED = 0.55D;
     private static final double STEP_SPEED = 0.7D;
     private static final float CRIT_CHANCE = 0.4F;
+    /** How far to keep from a creeper between swings. */
+    private static final double CREEPER_ROOM = 3.5D;
+    /** How far a creeper's fuse may have burned for another swing to be worth it. */
+    private static final float SHORT_FUSE = 0.3F;
 
     private final RecruitEntity recruit;
     private final double chaseSpeed;
+    private final CreeperRetreat retreat;
     private int repathTimer;
     private int circleTimer;
     private boolean circleRight;
@@ -53,6 +60,7 @@ public class RecruitMeleeAttackGoal extends Goal {
     public RecruitMeleeAttackGoal(RecruitEntity recruit, double chaseSpeed) {
         this.recruit = recruit;
         this.chaseSpeed = chaseSpeed;
+        this.retreat = new CreeperRetreat(recruit);
         this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -80,7 +88,7 @@ public class RecruitMeleeAttackGoal extends Goal {
     public void stop() {
         recruit.getNavigation().stop();
         recruit.setRunning(false);
-        recruit.setGuarding(false);
+        recruit.getShieldGuard().setGuarding(false);
         recruit.setAggressive(false);
     }
 
@@ -99,20 +107,13 @@ public class RecruitMeleeAttackGoal extends Goal {
         double rise = target.getY() - recruit.getY();
         boolean canSee = recruit.getSensing().hasLineOfSight(target);
 
-        // A creeper about to go off: get clear with the shield up, and come back once it fizzles or blows.
-        if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && gap < 5.0D) {
-            recruit.getNavigation().stop();
-            recruit.setGuarding(true);
-            strafe(target, -1.0F, 0.0F, STEP_SPEED + 0.2D);
-            return;
-        }
-
         boolean inReach = canSee && inSwingReach(recruit, target);
+        recruit.getShieldGuard().setGuarding(false);
+        if (target instanceof Creeper creeper && fightCreeper(creeper, gap, inReach)) return;
 
         // Out of reach, out of sight, or up on a ledge: run to it.
         if (!inReach && (gap > REACH + 0.6D || !canSee || Math.abs(rise) > 2.0D)) {
             jumpingForCrit = false;
-            recruit.setGuarding(true);
             double pace = Math.min(chaseSpeed, MovementHelper.chasePace(recruit, gap));
             if (--repathTimer <= 0) {
                 repathTimer = 6 + recruit.getRandom().nextInt(5);
@@ -126,6 +127,10 @@ public class RecruitMeleeAttackGoal extends Goal {
         recruit.setRunning(false);
         repathTimer = 0;
 
+        // Behind its shield, waiting for a hit: that comes before any swing.
+        boolean bracing = recruit.getShieldGuard().isBracing();
+        if (bracing) jumpingForCrit = false;
+
         if (jumpingForCrit) {
             // Swing on the way down; give up if the jump never left the ground.
             jumpTicks++;
@@ -138,8 +143,7 @@ public class RecruitMeleeAttackGoal extends Goal {
         }
 
         boolean charged = recruit.isAttackCharged() && !recruit.isEatingFood();
-        if (charged) {
-            recruit.setGuarding(false);
+        if (charged && !bracing) {
             if (!inReach) {
                 strafe(target, 1.0F, 0.0F, STEP_SPEED);
                 return;
@@ -154,8 +158,7 @@ public class RecruitMeleeAttackGoal extends Goal {
             return;
         }
 
-        // Waiting for the weapon to charge: shield up, keep some room, and keep moving.
-        recruit.setGuarding(true);
+        // Waiting for the weapon to charge, or for a hit on the shield: keep some room, and keep moving.
         if (gap < TOO_CLOSE && stepBackTicks <= 0) stepBackTicks = 6 + recruit.getRandom().nextInt(6);
         if (--circleTimer <= 0) {
             circleTimer = 15 + recruit.getRandom().nextInt(30);
@@ -172,6 +175,28 @@ public class RecruitMeleeAttackGoal extends Goal {
         }
     }
 
+    /**
+     * Creepers are hit and run: one good swing, then back out of reach until the next, so it never gets
+     * close enough to light up. If it does, the soldier gets clear with its shield up, unless one more
+     * swing finishes it, the fuse has only just started, or there's a wall at its back and killing it is
+     * the only way out. False if it should simply close in.
+     */
+    private boolean fightCreeper(Creeper creeper, double gap, boolean inReach) {
+        boolean lit = CreeperRetreat.isLit(creeper);
+        boolean charged = recruit.isAttackCharged() && !recruit.isEatingFood() && !recruit.getShieldGuard().isBracing();
+        jumpingForCrit = false;
+        if (charged && inReach && (retreat.isStuck() || creeper.getSwelling(1.0F) < SHORT_FUSE
+                || creeper.getHealth() <= recruit.getAttributeValue(Attributes.ATTACK_DAMAGE))) {
+            recruit.getNavigation().stop();
+            attack(creeper);
+            return true;
+        }
+        if (lit ? gap >= CreeperRetreat.BLAST_RANGE : charged || gap >= CREEPER_ROOM) return false;
+        recruit.getShieldGuard().setGuarding(lit);
+        retreat.step(creeper, lit ? 1.0D : STEP_SPEED);
+        return true;
+    }
+
     private void attack(LivingEntity target) {
         jumpingForCrit = false;
         recruit.swing(InteractionHand.MAIN_HAND);
@@ -181,7 +206,7 @@ public class RecruitMeleeAttackGoal extends Goal {
     }
 
     private boolean canJumpForCrit(LivingEntity target) {
-        if (!recruit.onGround() || recruit.isInWater() || recruit.isPassenger() || recruit.onClimbable()) return false;
+        if (target instanceof Creeper || !recruit.onGround() || recruit.isInWater() || recruit.isPassenger() || recruit.onClimbable()) return false;
         if (gapTo(target) > REACH - 0.5D || Math.abs(target.getY() - recruit.getY()) > 1.0D
                 || recruit.getRandom().nextFloat() > CRIT_CHANCE) return false;
         // Room overhead for the jump.
